@@ -1,13 +1,37 @@
 ---
 name: sdd
-description: Orchestrates the Spec Driven Development flow with the subagents leader, spec-reviewer, developer, reviewer and security-reviewer. Use it when the user wants to start or continue a feature with SDD (e.g. "/sdd feature-name" or "/sdd PROJ-123").
+description: Orchestrates the Spec Driven Development flow with the subagents leader, spec-reviewer, developer, reviewer and security-reviewer. Use it when the user wants to start or continue a feature with SDD (e.g. "/sdd feature-name" or "/sdd PROJ-123"), or to prepare a repo for SDD with "/sdd init" (creates AGENTS.md and docs/ARCHITECTURE.md if missing).
 ---
 
 # SDD orchestration
 
 The subagents **do not call each other and do not talk to the user**. You (the main session) are the only router: you launch each agent with the Agent tool, read its `## RESULT` block and decide the next step. Each agent leaves its trace in `specs/{name}/status.md`; that file is the source of truth for progress.
 
-`{name}` = the folder `specs/{name}/`. If it does not exist, create it by copying the harness template folder `specs/{name}/` (spec.md, plan.md, tasks.md, status.md).
+`{name}` = the folder `specs/{name}/` of the feature. The harness templates live in the `templates/` folder next to this SKILL.md (in a project install: `.claude/skills/sdd/templates/`):
+- `templates/project/`: `AGENTS.md` and `ARCHITECTURE.md`, generated once per repo by `/sdd init`.
+- `templates/spec/`: `spec.md`, `plan.md`, `tasks.md`, `status.md`, copied once per feature.
+
+Never edit the templates during a flow; they are part of the harness.
+
+## Arguments
+- `/sdd init` → run **Init** (below) and stop. `init` is reserved and is never a feature name.
+- `/sdd <name>` → start or resume the feature `specs/<name>/`.
+- `/sdd <TICKET-ID>` (e.g. `PROJ-123`) → import the ticket; use a kebab-case name derived from it (e.g. `proj-123-token-refresh`) and confirm it with the user.
+
+## Init (`/sdd init`)
+Prepares the current repo. Idempotent: running it again never overwrites anything.
+1. Work from the repo root (`git rev-parse --show-toplevel`); the hooks match the relative paths `specs/`, `docs/` and `AGENTS.md`.
+2. `AGENTS.md`: if it does not exist at the root, copy `templates/project/AGENTS.md` there. If it exists, do not touch it; if it lacks the SDD flow section (section 1 of the template), tell the user and offer to append it.
+3. `docs/ARCHITECTURE.md`: if it does not exist, create `docs/` if needed and copy `templates/project/ARCHITECTURE.md`. If it exists, do not touch it.
+4. Do **not** create `specs/`: each feature creates its own folder.
+5. Check the requirements: `jq` installed, and the scripts in `.claude/hooks/` executable (`chmod +x` them if not). Optionally run `bash .claude/hooks/tests/test-guards.sh`.
+6. Report what was created and what already existed, and list the `TODO`s left in `AGENTS.md` and `docs/ARCHITECTURE.md`. Offer to propose values by inspecting the repo (package manager, test/lint/build commands, structure), but write them only after the user confirms each one.
+
+## Starting a feature
+1. If `AGENTS.md` or `docs/ARCHITECTURE.md` is missing, run Init first.
+2. Validate `{name}`: lowercase kebab-case (`[a-z0-9-]+`), not `init`. Reject anything with `/`, `..`, spaces or braces.
+3. If `specs/{name}/` does not exist, create it from the templates with Bash, without overwriting: `mkdir -p specs/{name} && cp -n <templates>/spec/*.md specs/{name}/`. Then replace the `<spec_name>`/`<Name>` placeholders in `spec.md`, `plan.md` and `tasks.md` with `{name}`. Leave `status.md` exactly as copied: after creation it is only appended to by the agents.
+4. If it already exists, resume it (see "Resuming a flow").
 
 ## Orchestrator rules
 - Read `AGENTS.md` and `specs/{name}/status.md` when resuming a flow, to know where it stands.

@@ -2,7 +2,7 @@
 
 A template for running **Spec Driven Development (SDD)** with Claude Code subagents. A leader turns a spec into a plan and tasks, a developer implements them, and independent reviewers check the result. Every step is recorded in an append-only log, and hooks restrict what each agent may write.
 
-Copy this harness into a repo, fill in `AGENTS.md`, and run `/sdd`.
+Copy `.claude/` into a repo, run `/sdd init`, fill in the generated `AGENTS.md` and `docs/ARCHITECTURE.md`, and run `/sdd <feature>`.
 
 ## How it works
 
@@ -45,13 +45,13 @@ Agent definitions live in `.claude/agents/`. You can add more reviewers: list th
 ## Repository layout
 
 ```
-AGENTS.md                      # flow conventions + checklist of what each repo must define
-docs/ARCHITECTURE.md           # architecture template (leader plans from it, reviewer checks against it)
-specs/{name}/                  # template folder, copy it per feature
-  spec.md  plan.md  tasks.md  status.md
 .claude/
   agents/                      # the five subagents
-  skills/sdd/SKILL.md          # orchestration (/sdd)
+  skills/sdd/SKILL.md          # orchestration (/sdd, /sdd init)
+  skills/sdd/templates/
+    project/AGENTS.md          # flow conventions + checklist of what each repo must define
+    project/ARCHITECTURE.md    # architecture template (leader plans from it, reviewer checks against it)
+    spec/                      # spec.md plan.md tasks.md status.md, copied per feature
   hooks/guard-bash.sh          # Bash permission guard (profiles: append-only | verify | developer)
   hooks/guard-write.sh         # Write/Edit permission guard (profiles: leader | developer)
   hooks/tests/test-guards.sh   # smoke tests for the hooks
@@ -59,10 +59,11 @@ specs/{name}/                  # template folder, copy it per feature
 
 ## Getting started
 
-1. Copy `.claude/`, `AGENTS.md`, `docs/` and `specs/{name}/` into your repo. Requires `jq`.
-2. Fill in the `TODO`s in `AGENTS.md` (test/lint/build commands, git policy, security rules, ...) and `docs/ARCHITECTURE.md`. The agents depend on them: anything undefined is asked to the leader, not assumed.
-3. Start a feature: `/sdd my-feature`, or `/sdd PROJ-123` to import a Jira/Linear ticket.
-4. Approve the plan when asked. Nothing is implemented before you do.
+1. Copy `.claude/` into your repo (merge it if the repo already has one). Requires `jq`.
+2. Run `/sdd init`. It creates `AGENTS.md` and `docs/ARCHITECTURE.md` from the templates only if they do not exist, checks `jq` and the hooks, and lists the pending `TODO`s. It never overwrites and does not create `specs/`.
+3. Fill in the `TODO`s in `AGENTS.md` (test/lint/build commands, git policy, security rules, ...) and `docs/ARCHITECTURE.md` (`/sdd init` can propose values from the repo). The agents depend on them: anything undefined is asked to the leader, not assumed.
+4. Start a feature: `/sdd my-feature`, or `/sdd PROJ-123` to import a Jira/Linear ticket. This creates `specs/my-feature/` from the templates.
+5. Approve the plan when asked. Nothing is implemented before you do.
 
 ## File formats
 
