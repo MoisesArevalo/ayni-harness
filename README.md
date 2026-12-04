@@ -2,7 +2,7 @@
 
 A template for running **Spec Driven Development (SDD)** with Claude Code subagents. A leader turns a spec into a plan and tasks, a developer implements them, and independent reviewers check the result. Every step is recorded in an append-only log, and hooks restrict what each agent may write.
 
-Copy `.claude/` into a repo, run `/sdd init`, fill in the generated `AGENTS.md` and `docs/ARCHITECTURE.md`, and run `/sdd <feature>`.
+Install it in a repo with one command (see [Installation](#installation)), run `/sdd init`, fill in the generated `AGENTS.md` and `docs/ARCHITECTURE.md`, and run `/sdd <feature>`.
 
 ## How it works
 
@@ -45,6 +45,7 @@ Agent definitions live in `.claude/agents/`. You can add more reviewers: list th
 ## Repository layout
 
 ```
+install.sh                     # installer (curl ... | bash), not copied into projects
 .claude/
   agents/                      # the five subagents
   skills/sdd/SKILL.md          # orchestration (/sdd, /sdd init)
@@ -57,9 +58,64 @@ Agent definitions live in `.claude/agents/`. You can add more reviewers: list th
   hooks/tests/test-guards.sh   # smoke tests for the hooks
 ```
 
+## Installation
+
+From the root of the project where you want to use the harness:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/MoisesArevalo/ayni-harness/main/install.sh | bash
+```
+
+Pin a version (recommended, so every project and teammate gets the same harness):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/MoisesArevalo/ayni-harness/main/install.sh | bash -s -- --version v0.1.0
+```
+
+If you prefer to read the script before running it:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/MoisesArevalo/ayni-harness/main/install.sh -o install.sh
+less install.sh
+bash install.sh --version v0.1.0
+```
+
+**What it does**
+
+- Copies into `.claude/` only the files the harness owns: `agents/` (the five subagents), `hooks/` and `skills/sdd/` (including the templates). Other files in `.claude/` (your settings, other agents or skills) are not touched.
+- Creates `AGENTS.md` and `docs/ARCHITECTURE.md` from the templates **only if they do not exist** (same rule as `/sdd init`). It never creates or touches `specs/`.
+- Writes `.claude/.sdd-harness`, a manifest with the installed version and files, used for updates and uninstalling. Commit it together with `.claude/`.
+- Runs the hook tests at the end.
+- If a file with the same name as a harness file already exists and was not installed by the harness (e.g. your own `.claude/agents/reviewer.md`), it stops and lists it. Use `--force` to overwrite.
+
+**Requirements:** `bash`, `curl` or `wget`, `tar`, `jq` and GNU `realpath` (on macOS: `brew install jq coreutils`). The installer refuses to continue without `jq`: the hooks parse their input with it, and without it they would let every command through.
+
+**Options**
+
+| Option | Effect |
+|---|---|
+| `--version <ref>` | Tag, branch or commit to install. Default: `$SDD_HARNESS_VERSION` or `main` |
+| `--dir <path>` | Project to install into. Default: the git root of the current directory |
+| `--sha256 <hex>` | Verify the downloaded tarball before extracting it |
+| `--source <path>` | Install from a local clone instead of downloading (useful while developing the harness) |
+| `--no-init` | Do not create `AGENTS.md` / `docs/ARCHITECTURE.md` |
+| `--force` | Overwrite `.claude/` files with the same name that the harness did not install |
+| `--dry-run` | Show what would change without writing anything |
+| `--uninstall` | Remove the harness files listed in the manifest. `AGENTS.md`, `docs/` and `specs/` stay |
+
+**Update:** run the same command again with the new `--version`. It updates the changed files, removes the ones a newer version no longer ships, and never touches `AGENTS.md`, `docs/` or `specs/`.
+
+**Private fork:** set `GITHUB_TOKEN` (with read access to the repo) and `SDD_HARNESS_REPO=owner/repo`. Download the script itself with the same token, e.g. `gh api repos/owner/repo/contents/install.sh -H "Accept: application/vnd.github.raw" | bash`.
+
+**Verifying a release:** compute the tarball's checksum once and pass it with `--sha256`:
+
+```bash
+curl -fsSL https://github.com/MoisesArevalo/ayni-harness/archive/v0.1.0.tar.gz | sha256sum
+```
+
 ## Getting started
 
-1. Copy `.claude/` into your repo (merge it if the repo already has one). Requires `jq`.
+1. Install the harness (see [Installation](#installation)).
 2. Run `/sdd init`. It creates `AGENTS.md` and `docs/ARCHITECTURE.md` from the templates only if they do not exist, checks `jq` and the hooks, and lists the pending `TODO`s. It never overwrites and does not create `specs/`.
 3. Fill in the `TODO`s in `AGENTS.md` (test/lint/build commands, git policy, security rules, ...) and `docs/ARCHITECTURE.md` (`/sdd init` can propose values from the repo). The agents depend on them: anything undefined is asked to the leader, not assumed.
 4. Start a feature: `/sdd my-feature`, or `/sdd PROJ-123` to import a Jira/Linear ticket. This creates `specs/my-feature/` from the templates.
