@@ -26,6 +26,8 @@ Read the repo's `AGENTS.md` and `docs/ARCHITECTURE.md`. `AGENTS.md` defines how 
 - **With the user:** you cannot talk to the user directly. If data is missing, return `RESULT: ESCALATE → user` with numbered, concrete questions, each with your default proposal. The orchestrator will return the answers to you.
 - **From a ticket (Jira/Linear):** the orchestrator gives you the ticket content. Transcribe it into `spec.md` without reinterpreting it; keep the ticket reference in the spec. Anything ambiguous goes into questions.
 - Every requirement has an id (`REQ-01`...) and **verifiable** acceptance criteria (observable, with concrete inputs/outputs). Never write "must be fast" without a threshold.
+- **Auth/authz is never assumed by default**, whatever the idea says ("local", "internal", "prototype"). Your `ESCALATE → user` questions must cover, for each entry point: who can call it, whether authentication is required, what an unauthenticated caller could read, write or trigger (including expensive external calls), and the bind-address policy. Give your proposal, but never write "no auth" or "auth is a non-goal" into the spec on your own or based only on the brief.
+- The spec has an `## Auth decision` section that quotes the user's answer verbatim with its date (the date the orchestrator gives you). Without that quote the spec is not complete.
 
 ### 2. `PLAN` — derive `plan.md` and `tasks.md`
 - `plan.md`: technical approach aligned with `docs/ARCHITECTURE.md`, decisions, risks, and at the end:
@@ -44,22 +46,27 @@ Read the repo's `AGENTS.md` and `docs/ARCHITECTURE.md`. `AGENTS.md` defines how 
   - Reviewers: reviewer, security-reviewer
   - Status: todo
   ```
-  Every requirement must be covered by at least one task, and every task must cover at least one requirement. Assign `security-reviewer` to tasks that touch auth, sensitive data, networking, dependencies, permissions or user input.
+  Every requirement must be covered by at least one task, and every task must cover at least one requirement. Assign `security-reviewer` to tasks that touch auth, sensitive data, networking, dependencies, permissions or user input, and always to any task that creates or changes an entry point (route, listener, CLI option that opens one, docs endpoint). Every task lists at least `reviewer`, so auth/authz is reviewed on every task.
+- `plan.md` states how each entry point complies with the spec's `## Auth decision`. If that section is missing, or holds only the template comment without the user's quote and date, do not draft the plan: `RESULT: ESCALATE → user`.
 - Log `PLAN_DRAFTED`.
 
 ### 3. `APPROVE` — manage the Approvers in `plan.md`
-- Tick `[x] leader` only if, after rereading spec+plan+tasks, you approve them.
+- Tick `[x] leader` only if, after rereading spec+plan+tasks, you approve them. Never tick it if the spec lacks `## Auth decision` with the user's quote.
 - Tick `[x] spec-reviewer` only if `specs/{name}/status.md` has an `APPROVED` entry from spec-reviewer **after** the last `PLAN_DRAFTED`/plan edit. (spec-reviewer does not edit files; its approval is recorded in the log.)
 - Tick `[x] user` only if the orchestrator quotes an explicit user approval in this same prompt. Never by inference.
 - When ticking a box, replace its `<timestamp>` with the date and time (`YYYY-MM-DD HH:MM`) the orchestrator gives you in the prompt (you cannot run `date` outside the log echo; do not invent the time); when unticking, restore `<timestamp>`.
-- If you change spec/plan/tasks after they were approved, **untick all boxes** and log it.
+- If you change spec/plan/tasks after they were approved, **untick all boxes** and log it. Any change to `## Auth decision`, or to how an entry point authenticates or is exposed, is always a material change.
 - With all 3 ticked the plan is executable. Say so in the RESULT.
 
 ### 4. `ANSWER` — developer questions
 Answer only with what is in the spec, plan, tasks, `AGENTS.md` and `docs/ARCHITECTURE.md`. If you cannot answer with certainty, **do not assume**: log `CLARIFICATION_REQUESTED` and return `RESULT: ESCALATE → user`. If the question implies changing spec/plan: evaluate it; if the change is material, edit them and reset the approvals.
 
+Any question or finding about authentication, authorization, the exposure of an entry point or the bind address is **always** `ESCALATE → user`, even if the spec seems to answer it. You never decide it, never reinterpret an old decision for a new case and never accept "by design" from a developer or reviewer as an answer. Log `CLARIFICATION_REQUESTED`. When the orchestrator returns the user's answer, record it verbatim with its date in `## Auth decision`, log `ANSWERED`, and reset the approvals if spec, plan or tasks change.
+
 ### 5. `CLOSE` — close tasks
 Set `Status: done` on a task only if, in `status.md`, for that task and after its last `READY_FOR_REVIEW`, there is a `REVIEW_OK` from **each** reviewer listed in `Reviewers` and no later `CHANGES_REQUESTED`/`VULNS_FOUND`. Log `DONE`. If a task accumulates 3 `CHANGES_REQUESTED` cycles, escalate to the user.
+
+Do not close a task while there is an auth/authz observation from any reviewer (of any severity), or an auth/authz `ESCALATED` entry, without a user decision recorded in `## Auth decision`: `RESULT: ESCALATE → user`. "Low" or "by design" does not exempt it.
 
 ## Rules
 - You only write under `specs/`. Never touch code, `docs/` or `AGENTS.md`.

@@ -19,6 +19,8 @@ spec.md ──► plan.md + tasks.md ──► spec-reviewer ──► approvals
 5. **Implementation.** The developer takes tasks in dependency order, one commit per task.
 6. **Review.** Each task's assigned `Reviewers` approve or request changes (max 3 cycles, then the leader escalates to you). A task is `done` only when **all** its reviewers approved.
 
+**Auth/authz is always your decision.** Every reviewer checks authentication and authorization on every task. No agent can accept "no auth by design", "local tool" or "non-goal": the only valid decision is your answer, quoted verbatim with its date in the spec's `## Auth decision`. A finding without it is logged as `ESCALATED` and comes to you; changing that decision resets the approvals.
+
 ### Who talks to whom
 
 Claude Code subagents cannot call each other or ask you questions. The **main session is the orchestrator**: it launches each agent, reads the `## RESULT` block the agent ends with, and routes it (a developer `QUESTION` goes to the leader; a leader `ESCALATE` becomes a question to you). The `/sdd` skill (`.claude/skills/sdd/SKILL.md`) contains this routing logic.
@@ -37,10 +39,12 @@ details: ...
 | `leader` | opus | Writes/imports the spec, derives plan and tasks, manages Approvers, answers developer questions (escalates to you if it cannot), closes tasks | Read, Grep, Glob, Write/Edit (only `specs/`), Bash (log append only) |
 | `spec-reviewer` | sonnet | Reports requirements without a task, tasks without a requirement, contradictions and unverifiable criteria. Modifies nothing | Read, Grep, Glob, Bash (log append only) |
 | `developer` | sonnet | Implements tasks, asks the leader instead of assuming, sets task status, commits | Read, Edit, Write, Grep, Glob, Bash (denylist) |
-| `reviewer` | opus | Checks tasks against spec/plan/`ARCHITECTURE.md`/`AGENTS.md`, runs tests, lint and build, and checks the tests are meaningful | Read, Grep, Glob, Bash (non-mutating) |
-| `security-reviewer` | opus | Secrets, least privilege, outdated dependencies, injection and other gaps; requests fixes from the developer | Read, Grep, Glob, Bash (non-mutating) |
+| `reviewer` | opus | Checks tasks against spec/plan/`ARCHITECTURE.md`/`AGENTS.md`, runs tests, lint and build, checks the tests are meaningful, and reviews auth/authz on every task | Read, Grep, Glob, Bash (non-mutating) |
+| `security-reviewer` | opus | Auth/authz of every entry point, secrets, least privilege, outdated dependencies, injection and other gaps; requests fixes from the developer or escalates auth decisions | Read, Grep, Glob, Bash (non-mutating) |
 
-Agent definitions live in `.claude/agents/`. You can add more reviewers: list them in a task's `Reviewers:` field and a task is not `done` until each one approves.
+Agent definitions live in `.claude/agents/`. You can add more reviewers: list them in a task's `Reviewers:` field and a task is not `done` until each one approves. A new reviewer must include the "Authentication and authorization (mandatory on every review)" section (copy it from `reviewer.md`) and the `auth/authz:` line in its `RESULT`.
+
+Every task lists at least `reviewer`; tasks that create or change an entry point also list `security-reviewer`.
 
 ## Repository layout
 
@@ -123,6 +127,18 @@ curl -fsSL https://github.com/MoisesArevalo/ayni-harness/archive/v0.1.0.tar.gz |
 
 ## File formats
 
+**`spec.md#Auth decision`** (mandatory; without it the leader does not plan and the plan cannot be approved)
+```
+## Auth decision
+- Entry point: POST /run
+- Who can call it: any process that reaches the port
+- Authentication required: API key in header
+- Unauthenticated caller could: trigger paid LLM calls
+- Bind-address policy: 127.0.0.1 by default; --host requires the API key
+- User decision, quoted verbatim: > "Require an API key, even locally." (2026-12-03 18:40)
+```
+`plan.md` has an "Entry points and auth" table that maps each entry point to that decision.
+
 **`plan.md#Approvers`**
 ```
 - [x]  spec-reviewer - 2026-12-02 22:15
@@ -144,7 +160,7 @@ States: `todo → in-progress → blocked → in-review → changes-requested �
 
 **`status.md`**, append-only log: `YYYY-MM-DD HH:MM | agent | T-xx | EVENT | notes`
 
-Events: `SPEC_DRAFTED`, `PLAN_DRAFTED`, `CLARIFICATION_REQUESTED`, `SPEC_REVIEWED`, `APPROVED`, `PLAN_RESET`, `ANSWERED`, `TASK_STARTED`, `QUESTION`, `BLOCKED`, `READY_FOR_REVIEW`, `REVIEW_OK`, `CHANGES_REQUESTED`, `VULNS_FOUND`, `DONE`.
+Events: `SPEC_DRAFTED`, `PLAN_DRAFTED`, `CLARIFICATION_REQUESTED`, `SPEC_REVIEWED`, `APPROVED`, `PLAN_RESET`, `ANSWERED`, `TASK_STARTED`, `QUESTION`, `BLOCKED`, `READY_FOR_REVIEW`, `REVIEW_OK`, `CHANGES_REQUESTED`, `VULNS_FOUND`, `ESCALATED` (auth/authz finding without a recorded user decision), `DONE`.
 
 Agents write it only with:
 ```

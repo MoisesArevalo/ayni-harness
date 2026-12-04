@@ -5,6 +5,13 @@
 ### Description
 <!-- Technical approach aligned with docs/ARCHITECTURE.md: affected components, decisions and their reason. -->
 
+### Entry points and auth
+<!-- One row per entry point the plan creates or changes. Every row must comply with spec.md#Auth decision;
+     an entry point not covered there is an open question for the user (ESCALATE), not a decision for the leader.
+     Every task that creates or changes an entry point lists security-reviewer. -->
+| Entry point | Auth decision it follows | How the implementation complies | Task |
+|---|---|---|---|
+
 ### Risks
 <!-- Risks, assumptions and external dependencies. -->
 

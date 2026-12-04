@@ -2,7 +2,8 @@
 
 # Tasks <spec_name>
 
-<!-- One section per task. Every requirement in spec.md must be covered by at least one task and every task must cover at least one requirement. -->
+<!-- One section per task. Every requirement in spec.md must be covered by at least one task and every task must cover at least one requirement.
+     Every task lists at least `reviewer`; tasks that create or change an entry point also list `security-reviewer`. -->
 
 ### T-01 <short title>
 - Covers: REQ-01

@@ -23,6 +23,11 @@ spec.md  ->  plan.md + tasks.md  ->  spec-reviewer  ->  approvals  ->  developer
   `done` only if **all** assigned `Reviewers` approved (reviewer and/or security-reviewer or others).
 - Correction loop: maximum 3 cycles per task; then the leader escalates to the user.
 - The developer never edits spec/plan/docs: it asks the leader for the change.
+- **Auth/authz is decided only by the user**, never by an agent. Every reviewer checks it on every task. A decision
+  counts only if `spec.md#Auth decision` quotes the user verbatim with its date; "local", "prototype", "no auth by
+  design" or "non-goal" do not close the point or lower its severity. A finding without a recorded user decision is
+  logged as `ESCALATED` and goes to the user; any change to `## Auth decision` resets the approvals.
+- Every task lists at least `reviewer`; tasks that create or change an entry point also list `security-reviewer`.
 - Log `specs/{name}/status.md`, append-only: `YYYY-MM-DD HH:MM | agent | T-xx | EVENT | notes`.
   Written only with `echo "..." >> specs/{name}/status.md` (the hooks in `.claude/hooks/` block anything else).
 - The hooks are a best-effort barrier, not a sandbox. They require `jq`.
@@ -58,9 +63,10 @@ What this file is expected to contain. The agents depend on it.
 - TODO Dependency policy (minimum versions, licenses, who approves new ones).
 - TODO Sensitive data/PII and how it is handled.
 - TODO Permissions and environments (which credentials the agents may use, if any).
+- TODO Authentication mechanisms available in the repo (identity provider, middleware, token format). Context only: it is not an auth decision; each feature's decision is the user's and lives in `spec.md#Auth decision`.
 
 ### 2.5 Process
 - TODO Definition of "done" in addition to the flow's.
 - TODO How tickets (Jira/Linear) are referenced in specs and commits.
-- TODO Rules for deciding which tasks require `security-reviewer`.
+- TODO Rules for deciding which other tasks require `security-reviewer` (tasks that create or change an entry point always do).
 - TODO Reference documents (besides `docs/ARCHITECTURE.md`).
