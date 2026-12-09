@@ -7,11 +7,11 @@
 ## 1. SDD flow (fixed part of the harness)
 
 Agents in `.claude/agents/`: `odin` (opus), `mimir` (sonnet), `telchar` (sonnet),
-`argus` (opus), `talos` (opus). The main session orchestrates them with `/sdd`; the
+`argus` (opus), `talos` (opus), `heimdall` (opus). The main session orchestrates them with `/sdd`; the
 subagents do not call each other or talk to the user: each one ends with a `## RESULT` block.
 
 ```
-spec.md  ->  plan.md + tasks.md  ->  mimir  ->  approvals  ->  telchar  ->  reviewers  ->  done
+spec.md  ->  plan.md + tasks.md  ->  mimir  ->  approvals  ->  telchar  ->  task reviewers  ->  heimdall  ->  PR
 ```
 
 - `spec.md`: written by the user and THOTH, or imported from a ticket (Jira/Linear). Requirements with ids
@@ -21,6 +21,7 @@ spec.md  ->  plan.md + tasks.md  ->  mimir  ->  approvals  ->  telchar  ->  revi
 - `tasks.md`, per task: `Covers` (requirements), `Acceptance` (verifiable), `Depends on`, `Reviewers`, `Status`.
 - States: `todo -> in-progress -> blocked -> in-review -> changes-requested -> done`.
   `done` only if **all** assigned `Reviewers` approved (argus and/or talos or others).
+- Before opening a PR, HEIMDALL reviews the complete diff against the local base branch (assumed up to date with the remote; it warns about this) after all tasks are `done`. Its approval (`READY_FOR_PR`) applies to that base and head pair. If it requests changes (`INTEGRATION_CHANGES_REQUESTED`), ODIN reopens the affected tasks, even `done` ones, with a `Reopened:` note (`TASK_REOPENED`), and they go through the task reviews again. Maximum 3 integration rounds; then ODIN escalates to the user.
 - Correction loop: maximum 3 cycles per task; then ODIN escalates to the user.
 - TELCHAR never edits spec/plan/docs: it asks ODIN for the change.
 - **Auth/authz is decided only by the user**, never by an agent. Every reviewer checks it on every task. A decision

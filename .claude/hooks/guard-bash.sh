@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # PreToolUse guard for the Bash tool. Usage: guard-bash.sh <profile>
 #   append-only : only the status.md log line is allowed (ODIN, MIMIR)
-#   verify      : log line OR non-mutating commands (ARGUS, TALOS)
+#   verify      : log line OR non-mutating commands (ARGUS, TALOS, HEIMDALL)
 #   developer   : broad Bash with a denylist of dangerous commands
 # Exit 2 = block (stderr is shown to the agent). Best-effort guard, not a sandbox.
 set -u

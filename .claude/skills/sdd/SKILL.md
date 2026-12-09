@@ -1,6 +1,6 @@
 ---
 name: sdd
-description: Orchestrates the Spec Driven Development flow with the subagents odin, mimir, telchar, argus and talos. Use it when the user wants to start or continue a feature with SDD (e.g. "/sdd feature-name" or "/sdd PROJ-123"), or to prepare a repo for SDD with "/sdd init" (creates AGENTS.md and docs/ARCHITECTURE.md if missing).
+description: Orchestrates the Spec Driven Development flow with the subagents odin, mimir, telchar, argus, talos and heimdall. Use it when the user wants to start or continue a feature with SDD (e.g. "/sdd feature-name" or "/sdd PROJ-123"), or to prepare a repo for SDD with "/sdd init" (creates AGENTS.md and docs/ARCHITECTURE.md if missing).
 ---
 
 # SDD orchestration
@@ -71,11 +71,29 @@ Launch `mimir`. If it returns `CHANGES_REQUESTED`, pass the findings to ODIN (`P
 4. When all approve: launch `odin` in `CLOSE` mode (sets `done`). If a reviewer approved with a medium-or-higher observation, ODIN decides whether to close, request fixes or escalate; do not close it for them. Auth/authz observations are the exception: they always go to the user (step 5).
 5. **Auth/authz:** if any reviewer returns `ESCALATE` or an auth/authz finding, or ODIN escalates an auth/authz question, ask the user verbatim and return the answer to ODIN (`ANSWER` mode, with the time) to record it in `## Auth decision`. If that resets the approvals, repeat Phases 3 and 4 before continuing. Then reopen the review of that task by every reviewer in its `Reviewers:`. Meanwhile, do not close the task or move to the next one, and do not treat "low" as closed.
 
-### Phase 6 — Wrap-up
-When all tasks are `done`, summarize for the user: tasks, commits, open observations in `status.md`, and explicitly the auth/authz decision in force (quoting `## Auth decision`) plus any open auth observation. Do not `push` or open a PR unless the user asks.
+### Phase 6 — Integration review before the PR
+1. Once all tasks are `done`, identify the intended PR base branch from the user's request or the repository's PR policy or default branch. If the base is ambiguous, ask. Use the **local** base branch: the flow assumes it is up to date with the remote, so do not fetch. Resolve the base and feature head to commit SHAs (`git rev-parse <base-branch>`, `git rev-parse HEAD`). Use the same comparison the PR will show, `git diff <base-sha>...<head-sha>`.
+2. Check the latest `heimdall` entry for that base and head pair in `status.md`. Reuse it only if it is `READY_FOR_PR`; any other verdict for the pair means its findings or blocker must be resolved first and the pair reviewed again. If the pair has no entry, launch `heimdall` with the feature name, the base branch name and both SHAs. HEIMDALL reviews the whole diff at this phase. Keep it out of task-level `Reviewers:` lists.
+3. Show the user HEIMDALL's `warning:` line verbatim on every verdict (the review compared against the local base).
+4. Process its RESULT:
+   - `APPROVED` (`READY_FOR_PR` in the log): go to Phase 7.
+   - `CHANGES_REQUESTED` (`INTEGRATION_CHANGES_REQUESTED`): launch `odin` in `INTEGRATION` mode with the findings and the time. ODIN reopens the affected tasks (`changes-requested` plus a `Reopened:` line) or adds new ones. If it reset the approvals, repeat Phases 3 and 4. Run each reopened or new task through Phase 5 (TELCHAR, its `Reviewers:`, ODIN `CLOSE`), then come back to step 1 with the new head.
+   - `ESCALATE` (auth/authz): ask the user verbatim and return the answer to ODIN (`ANSWER` mode, with the time) to record it in `## Auth decision`. If that resets the approvals, repeat Phases 3 and 4. Send HEIMDALL's remaining findings, and any fix the decision requires, to ODIN in `INTEGRATION` mode as above. Then launch `heimdall` again, even if the pair did not change.
+   - `BLOCKED`: resolve the blocker or tell the user what prevents a verdict; retry once it is resolved.
+5. **Maximum 3 integration rounds** (`INTEGRATION_CHANGES_REQUESTED` entries from heimdall for the feature); after that ODIN escalates to the user with the history of findings.
+6. Before opening the PR, verify that the latest heimdall entry for the intended base and head is `READY_FOR_PR`. If the diff or the target changes after it, review the new comparison.
+
+### Phase 7 — Wrap-up
+Summarize for the user: tasks, commits, the integration verdict, open observations in `status.md`, and explicitly the auth/authz decision in force (quoting `## Auth decision`) plus any open auth observation. Do not `push` or open a PR unless the user asks. Open the PR only after Phase 6 approves its comparison.
 
 ## Resuming a flow
-Read `status.md` and `tasks.md`: the last entry per task indicates the next step (e.g. `READY_FOR_REVIEW` without `REVIEW_OK` → launch reviewers; `QUESTION` without `ANSWERED` → launch odin; auth/authz `ESCALATED` without a later user decision in `## Auth decision` → ask the user).
+Read `status.md` and `tasks.md`: the last entry per task indicates the next step (e.g. `READY_FOR_REVIEW` without `REVIEW_OK` → launch reviewers; `QUESTION` without `ANSWERED` → launch odin; auth/authz `ESCALATED` without a later user decision in `## Auth decision` → ask the user). A task with `Status: changes-requested` and a `Reopened:` line goes back to Phase 5.
+
+Then check the integration review (entries with task `-` from heimdall):
+- All tasks `done` and no `READY_FOR_PR` for the current base and head → Phase 6 (launch `heimdall`).
+- Latest heimdall entry is `INTEGRATION_CHANGES_REQUESTED` with no `TASK_REOPENED`/`PLAN_RESET` from odin after it → launch `odin` in `INTEGRATION` mode with those findings.
+- Latest heimdall entry is `ESCALATED` without a later user decision in `## Auth decision` → ask the user.
+- `READY_FOR_PR` for the current base and head → Phase 7.
 
 ## Log and permissions
 - `status.md` format (append-only): `YYYY-MM-DD HH:MM | agent | T-xx | EVENT | notes`. Agents write it with `echo "..." >> specs/{name}/status.md`; the hooks in `.claude/hooks/` block any other write to that file.

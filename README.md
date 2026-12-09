@@ -7,8 +7,8 @@ Install it in a repo with one command (see [Installation](#installation)), run `
 ## How it works
 
 ```
-spec.md        ──► plan.md + tasks.md ──► MIMIR       ──► approvals ──► TELCHAR  ──► reviewers ──► done
-user + THOTH       ODIN                   consistency     3 boxes       per task     per task
+spec.md        ──► plan.md + tasks.md ──► MIMIR       ──► approvals ──► TELCHAR  ──► reviewers ──► HEIMDALL    ──► PR
+user + THOTH       ODIN                   consistency     3 boxes       per task     per task      integration
 or Jira/Linear
 ```
 
@@ -18,6 +18,8 @@ or Jira/Linear
 4. **Approval.** The plan is executable only when `plan.md#Approvers` has `mimir`, `odin` and `user` ticked. Changing spec, plan or tasks afterwards resets all three.
 5. **Implementation.** TELCHAR takes tasks in dependency order, one commit per task.
 6. **Review.** Each task's assigned `Reviewers` approve or request changes (max 3 cycles, then ODIN escalates to you). A task is `done` only when **all** its reviewers approved.
+
+7. **Integration review.** After all tasks are `done`, HEIMDALL reviews the complete PR diff against the local base branch, which the flow assumes is up to date with the remote; every verdict carries a warning saying so. Approval (`READY_FOR_PR`) is recorded for the reviewed base and head, so resuming the flow does not repeat the same review. If it requests changes (`INTEGRATION_CHANGES_REQUESTED`), ODIN reopens the affected tasks, even `done` ones, with a `Reopened:` note, and they go through step 6 again (max 3 integration rounds). A PR still requires your authorization.
 
 **Auth/authz is always your decision.** Every reviewer checks authentication and authorization on every task. No agent can accept "no auth by design", "local tool" or "non-goal": the only valid decision is your answer, quoted verbatim with its date in the spec's `## Auth decision`. A finding without it is logged as `ESCALATED` and comes to you; changing that decision resets the approvals.
 
@@ -41,6 +43,7 @@ details: ...
 | TELCHAR (Developer, `telchar`) | sonnet | Implements tasks, asks ODIN instead of assuming, sets task status, commits | Read, Edit, Write, Grep, Glob, Bash (denylist) |
 | ARGUS (Code Reviewer, `argus`) | opus | Checks tasks against spec/plan/`ARCHITECTURE.md`/`AGENTS.md`, runs tests, lint and build, checks the tests are meaningful, and reviews auth/authz on every task | Read, Grep, Glob, Bash (non-mutating) |
 | TALOS (Security Reviewer, `talos`) | opus | Auth/authz of every entry point, secrets, least privilege, outdated dependencies, injection and other gaps; requests fixes from TELCHAR or escalates auth decisions | Read, Grep, Glob, Bash (non-mutating) |
+| HEIMDALL (Integration Reviewer, `heimdall`) | opus | Reviews the full PR diff for cross-task regressions, compatibility and integration coverage | Read, Grep, Glob, Bash (non-mutating) |
 
 Agent definitions live in `.claude/agents/`. You can add more reviewers: list them in a task's `Reviewers:` field and a task is not `done` until each one approves. A new reviewer must include the "Authentication and authorization (mandatory on every review)" section (copy it from `argus.md`) and the `auth/authz:` line in its `RESULT`.
 
@@ -51,7 +54,7 @@ Every task lists at least `argus`; tasks that create or change an entry point al
 ```
 install.sh                     # installer (curl ... | bash), not copied into projects
 .claude/
-  agents/                      # the five subagents
+  agents/                      # the six subagents
   skills/sdd/SKILL.md          # orchestration (/sdd, /sdd init)
   skills/sdd/templates/
     project/AGENTS.md          # flow conventions + checklist of what each repo must define
@@ -86,7 +89,7 @@ bash install.sh --version v0.1.0
 
 **What it does**
 
-- Copies into `.claude/` only the files the harness owns: `agents/` (the five subagents), `hooks/` and `skills/sdd/` (including the templates). Other files in `.claude/` (your settings, other agents or skills) are not touched.
+- Copies into `.claude/` only the files the harness owns: `agents/` (the six subagents), `hooks/` and `skills/sdd/` (including the templates). Other files in `.claude/` (your settings, other agents or skills) are not touched.
 - Creates `AGENTS.md` and `docs/ARCHITECTURE.md` from the templates **only if they do not exist** (same rule as `/sdd init`). It never creates or touches `specs/`.
 - Writes `.claude/.sdd-harness`, a manifest with the installed version and files, used for updates and uninstalling. Commit it together with `.claude/`.
 - Runs the hook tests at the end.
@@ -156,11 +159,11 @@ curl -fsSL https://github.com/MoisesArevalo/ayni-harness/archive/v0.1.0.tar.gz |
 - Reviewers: argus, talos
 - Status: todo
 ```
-States: `todo → in-progress → blocked → in-review → changes-requested → done`. TELCHAR sets `in-progress`, `blocked` and `in-review`; ODIN sets `done`.
+States: `todo → in-progress → blocked → in-review → changes-requested → done`. TELCHAR sets `in-progress`, `blocked` and `in-review`; ODIN sets `done`. When the integration review requests changes, ODIN reopens a task (`done` → `changes-requested`) and adds `- Reopened: <timestamp> by heimdall: <finding>` below its `Status`.
 
 **`status.md`**, append-only log: `YYYY-MM-DD HH:MM | agent | T-xx | EVENT | notes`
 
-Events: `SPEC_DRAFTED`, `PLAN_DRAFTED`, `CLARIFICATION_REQUESTED`, `SPEC_REVIEWED`, `APPROVED`, `PLAN_RESET`, `ANSWERED`, `TASK_STARTED`, `QUESTION`, `BLOCKED`, `READY_FOR_REVIEW`, `REVIEW_OK`, `CHANGES_REQUESTED`, `VULNS_FOUND`, `ESCALATED` (auth/authz finding without a recorded user decision), `DONE`.
+Events: `SPEC_DRAFTED`, `PLAN_DRAFTED`, `CLARIFICATION_REQUESTED`, `SPEC_REVIEWED`, `APPROVED`, `PLAN_RESET`, `ANSWERED`, `TASK_STARTED`, `QUESTION`, `BLOCKED`, `READY_FOR_REVIEW`, `REVIEW_OK`, `CHANGES_REQUESTED`, `VULNS_FOUND`, `ESCALATED` (auth/authz finding without a recorded user decision), `DONE`, `TASK_REOPENED` (ODIN reopened a task after the integration review), `INTEGRATION_CHANGES_REQUESTED` (HEIMDALL requested changes), `READY_FOR_PR` (HEIMDALL approved a specific base and head).
 
 Agents write it only with:
 ```
@@ -174,7 +177,7 @@ Each agent declares `PreToolUse` hooks in its frontmatter; they apply only while
 | Guard | Profile | Effect |
 |---|---|---|
 | `guard-bash.sh` | `append-only` (odin, mimir) | Only the `echo ... >> specs/<name>/status.md` form. The text may contain `$(date '+%Y-%m-%d %H:%M')` and nothing else that expands (no `$`, backticks, quotes or backslashes) |
-| | `verify` (argus, talos) | The log echo, or non-mutating commands. Blocks redirections, `rm`/`mv`/`cp`/`tee`, `sed -i`, git mutations, dependency installs, `sudo`, `curl \| sh` |
+| | `verify` (argus, talos, heimdall) | The log echo, or non-mutating commands. Blocks redirections, `rm`/`mv`/`cp`/`tee`, `sed -i`, git mutations, dependency installs, `sudo`, `curl \| sh` |
 | | `developer` | Broad Bash with a denylist: recursive/forced `rm`, `sudo`, `git push`, destructive git, `--no-verify`, `--force`, dependency installs (ask ODIN), piping downloads to a shell, redirecting outside the project |
 | `guard-write.sh` | `leader` | Write/Edit only under `specs/` |
 | | `developer` | Code and `specs/*/tasks.md` only; blocks `spec.md`, `plan.md`, `docs/`, `AGENTS.md`, `.claude/` |

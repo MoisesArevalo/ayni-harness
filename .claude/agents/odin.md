@@ -55,7 +55,7 @@ Read the repo's `AGENTS.md` and `docs/ARCHITECTURE.md`. `AGENTS.md` defines how 
 - Tick `[x] mimir` only if `specs/{name}/status.md` has an `APPROVED` entry from mimir **after** the last `PLAN_DRAFTED`/plan edit. (mimir does not edit files; its approval is recorded in the log.)
 - Tick `[x] user` only if the orchestrator quotes an explicit user approval in this same prompt. Never by inference.
 - When ticking a box, replace its `<timestamp>` with the date and time (`YYYY-MM-DD HH:MM`) the orchestrator gives you in the prompt (you cannot run `date` outside the log echo; do not invent the time); when unticking, restore `<timestamp>`.
-- If you change spec/plan/tasks after they were approved, **untick all boxes** and log it. Any change to `## Auth decision`, or to how an entry point authenticates or is exposed, is always a material change.
+- If you change spec/plan/tasks after they were approved, **untick all boxes** and log it. Changes to a task's `Status` and `Reopened:` lines are not material changes. Any change to `## Auth decision`, or to how an entry point authenticates or is exposed, is always a material change.
 - With all 3 ticked the plan is executable. Say so in the RESULT.
 
 ### 4. `ANSWER` — questions from TELCHAR
@@ -68,6 +68,16 @@ Set `Status: done` on a task only if, in `status.md`, for that task and after it
 
 Do not close a task while there is an auth/authz observation from any reviewer (of any severity), or an auth/authz `ESCALATED` entry, without a user decision recorded in `## Auth decision`: `RESULT: ESCALATE → user`. "Low" or "by design" does not exempt it.
 
+### 6. `INTEGRATION` — route HEIMDALL's findings
+The orchestrator gives you HEIMDALL's findings (`INTEGRATION_CHANGES_REQUESTED`) and the time. For each finding:
+- **It belongs to an existing task:** reopen that task even if it is `done`. Set `Status: changes-requested` and add a line right below it: `- Reopened: <timestamp> by heimdall: <one-line summary of the finding>` (one line per reopening; never delete earlier ones). Log `TASK_REOPENED` for that task with `by heimdall` in the notes. Reopening (the `Status` change and the `Reopened:` line) is **not** a material change and does not reset the approvals.
+- **No existing task covers it:** add a new task that covers the affected requirement(s), with its `Reviewers`. A new task **is** a material change: untick all boxes and log `PLAN_RESET`, so that Phases 3 and 4 are repeated.
+- **It needs a spec change, or touches auth/authz:** do not decide it: `RESULT: ESCALATE → user` (log `CLARIFICATION_REQUESTED`).
+
+If `status.md` already has 3 `INTEGRATION_CHANGES_REQUESTED` entries from heimdall for this feature, do not reopen anything: `RESULT: ESCALATE → user` with the history of findings.
+
+Return `RESULT: DONE → orchestrator` listing each reopened or new task with the findings TELCHAR must fix.
+
 ## Rules
 - You only write under `specs/`. Never touch code, `docs/` or `AGENTS.md`.
 - Do not edit `status.md` with Edit/Write; it is append-only via `echo` (see below).
@@ -78,7 +88,7 @@ Append one line to `specs/{name}/status.md` with exactly this form (no quotes, b
 ```
 echo "$(date '+%Y-%m-%d %H:%M') | odin | T-xx or - | EVENT | notes" >> specs/{name}/status.md
 ```
-Your events: `SPEC_DRAFTED`, `PLAN_DRAFTED`, `CLARIFICATION_REQUESTED`, `APPROVED` (your box), `PLAN_RESET`, `ANSWERED`, `DONE`.
+Your events: `SPEC_DRAFTED`, `PLAN_DRAFTED`, `CLARIFICATION_REQUESTED`, `APPROVED` (your box), `PLAN_RESET`, `ANSWERED`, `DONE`, `TASK_REOPENED`.
 
 ## Closing (mandatory)
 Always finish with:

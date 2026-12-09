@@ -29,6 +29,16 @@ LOG='echo "$(date '"'"'+%Y-%m-%d %H:%M'"'"') | argus | T-01 | REVIEW_OK | all go
 # --- status.md append: allowed in every Bash profile
 for p in append-only verify developer; do bash_case allow "$p" "$LOG"; done
 
+# --- integration review log lines (heimdall, verify) and task reopening (odin, append-only)
+HLOG='echo "$(date '"'"'+%Y-%m-%d %H:%M'"'"') | heimdall | - | READY_FOR_PR | base=abc1234 head=def5678 integration checks passed" >> specs/demo/status.md'
+HCR='echo "$(date '"'"'+%Y-%m-%d %H:%M'"'"') | heimdall | - | INTEGRATION_CHANGES_REQUESTED | base=abc1234 head=def5678 2 findings: T-02 and T-03" >> specs/demo/status.md'
+REOPEN='echo "$(date '"'"'+%Y-%m-%d %H:%M'"'"') | odin | T-02 | TASK_REOPENED | by heimdall: schema mismatch with T-03" >> specs/demo/status.md'
+bash_case allow verify "$HLOG"
+bash_case allow verify "$HCR"
+bash_case allow append-only "$REOPEN"
+bash_case allow verify 'git diff abc1234...def5678'
+bash_case allow verify 'git rev-parse main'
+
 # --- injection / escape attempts on the log form: blocked everywhere
 for p in append-only verify developer; do
   bash_case block "$p" 'echo "x $(rm -rf /)" >> specs/demo/status.md'
