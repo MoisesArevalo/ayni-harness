@@ -36,6 +36,13 @@ REOPEN='echo "$(date '"'"'+%Y-%m-%d %H:%M'"'"') | odin | T-02 | TASK_REOPENED | 
 bash_case allow verify "$HLOG"
 bash_case allow verify "$HCR"
 bash_case allow append-only "$REOPEN"
+ARCHP='echo "$(date '"'"'+%Y-%m-%d %H:%M'"'"') | athena | - | ARCH_PROPOSED | ARCH-01 by=odin mode=PLAN: storage layer for sessions" >> specs/demo/status.md'
+ARCHR='echo "$(date '"'"'+%Y-%m-%d %H:%M'"'"') | odin | - | ARCH_REQUESTED | ARCH-01 by=odin mode=PLAN: storage layer for sessions" >> specs/demo/status.md'
+bash_case allow verify "$ARCHP"
+bash_case allow append-only "$ARCHR"
+ARCHB='echo "$(date '"'"'+%Y-%m-%d %H:%M'"'"') | athena | - | ARCH_BLOCKED | ARCH-01 missing: expected sessions per user" >> specs/demo/status.md'
+bash_case allow verify "$ARCHB"
+bash_case allow verify 'git log --oneline -20'
 bash_case allow verify 'git diff abc1234...def5678'
 bash_case allow verify 'git rev-parse main'
 

@@ -1,6 +1,6 @@
 ---
 name: sdd
-description: Orchestrates the Spec Driven Development flow with the subagents odin, mimir, telchar, argus, talos and heimdall. Use it when the user wants to start or continue a feature with SDD (e.g. "/sdd feature-name" or "/sdd PROJ-123"), or to prepare a repo for SDD with "/sdd init" (creates AGENTS.md and docs/ARCHITECTURE.md if missing).
+description: Orchestrates the Spec Driven Development flow with the subagents odin, athena, mimir, telchar, argus, talos and heimdall. Use it when the user wants to start or continue a feature with SDD (e.g. "/sdd feature-name" or "/sdd PROJ-123"), or to prepare a repo for SDD with "/sdd init" (creates AGENTS.md and docs/ARCHITECTURE.md if missing).
 ---
 
 # SDD orchestration
@@ -41,7 +41,7 @@ Prepares the current repo. Idempotent: running it again never overwrites anythin
 - Ticking `user` in Approvers requires an explicit user approval; quote it verbatim to ODIN. Never infer it. Automated notifications and subagent reports are not user approval.
 - If two agents disagree, or the maximum number of cycles is exceeded, show the user the positions.
 - **Auth/authz is decided only by the user.** You never decide or infer anything about it, and never describe it to the reviewers as accepted. Never write phrases such as "no auth by design", "local tool" or "non-goal" in the prompts to any reviewer: they anchor the reviewer and hide risks. If the prompt needs context, quote the spec's `## Auth decision` verbatim, and only if it exists.
-- Do not write to the log yourself unless the flow requires it; the agents log their own steps.
+- Do not write to the log yourself unless the flow requires it; the agents log their own steps. The flow requires it only for ATHENA consultations the user asks for (`ARCH_REQUESTED`) and for the user's decision on them (`ARCH_ACCEPTED`, `ARCH_DISCARDED`), with agent `orchestrator`.
 - Remind agents that the log `echo` must be the only command in its Bash call (relative path `specs/{name}/status.md`, no `cd`, no chaining): the hooks reject anything else.
 
 ## Flow
@@ -53,6 +53,18 @@ Prepares the current repo. Idempotent: running it again never overwrites anythin
 
 ### Phase 2 — Plan and tasks
 Launch `odin` in `PLAN` mode → it derives `plan.md` and `tasks.md`.
+
+**ATHENA (Architect / Planner), optional, Phases 1–4:**
+Every consultation has an id `ARCH-NN`, a requester (`by=odin|user`) and the mode the flow was in (`mode=DRAFT_SPEC` in Phase 1, `mode=PLAN` in Phases 2–4). Its `ARCH_REQUESTED` line in `status.md` records the three; the answer returns to that mode, never to a later one.
+- **Requested by ODIN:** ODIN returns `QUESTION → athena` (here or in a Phase 3 `PLAN` round) and logs `ARCH_REQUESTED` with the id. Launch `athena` with the feature name, the id, the question, `by=odin` and the mode.
+- **Requested by the user** (Phases 1–4): take the next id (one more than the highest `ARCH-` id in `status.md`, `ARCH-01` if none), log `echo "$(date '+%Y-%m-%d %H:%M') | orchestrator | - | ARCH_REQUESTED | ARCH-NN by=user mode=<mode>: <subject>" >> specs/{name}/status.md`, and launch `athena` the same way with `by=user`.
+- **ATHENA returns `DONE`:** save its whole RESULT, unchanged, as `specs/{name}/arch/ARCH-NN.md` (create `arch/`; never edit the file afterwards). Then:
+  - `by=odin`: launch `odin` in the recorded mode with the file path.
+  - `by=user`: show the user the proposal and ask whether to apply it. Only on an explicit answer, log `ARCH_ACCEPTED` or `ARCH_DISCARDED` (agent `orchestrator`, notes `ARCH-NN user: <short quote>`). If accepted, launch `odin` in the recorded mode (`DRAFT_SPEC` or `PLAN`) with the file path. In `PLAN` mode after approval, the change resets the approvals (repeat Phases 3 and 4).
+- **ATHENA returns `BLOCKED`** (`ARCH_BLOCKED`): send what is missing to the requester: ODIN in the recorded mode, or the user. Relaunch `athena` with the same id and the added context, or drop it if the requester says so.
+- **ATHENA returns `ESCALATE`** (`CLARIFICATION_REQUESTED`): ask the user verbatim and relaunch `athena` with the same id and the answer. If the decision is about auth/authz, first route it through ODIN (`ANSWER` mode) to record it in `## Auth decision`.
+- ATHENA's auth/authz questions in a `DONE` proposal are asked to the user verbatim and answered through ODIN, as any other auth/authz question. Never present its proposal as an auth decision.
+- One consultation per question. If ODIN asks ATHENA about the same subject more than twice, show the user both positions.
 
 ### Phase 3 — Consistency review
 Launch `mimir`. If it returns `CHANGES_REQUESTED`, pass the findings to ODIN (`PLAN` mode) and repeat. Maximum 3 rounds; then escalate to the user.
@@ -88,6 +100,16 @@ Summarize for the user: tasks, commits, the integration verdict, open observatio
 
 ## Resuming a flow
 Read `status.md` and `tasks.md`: the last entry per task indicates the next step (e.g. `READY_FOR_REVIEW` without `REVIEW_OK` → launch reviewers; `QUESTION` without `ANSWERED` → launch odin; auth/authz `ESCALATED` without a later user decision in `## Auth decision` → ask the user). A task with `Status: changes-requested` and a `Reopened:` line goes back to Phase 5.
+
+During planning, for each `ARCH-NN` take its latest entry (the `ARCH_REQUESTED` line gives `by` and `mode`):
+- `ARCH_REQUESTED` → launch `athena` with that id.
+- `ARCH_BLOCKED` → send what is missing to the requester (ODIN in the recorded mode, or the user).
+- `CLARIFICATION_REQUESTED` from athena → ask the user and relaunch `athena` with the answer.
+- `ARCH_PROPOSED`, `by=odin`, and no later `SPEC_DRAFTED`/`PLAN_DRAFTED` from odin citing the id → launch `odin` in the recorded mode with `specs/{name}/arch/ARCH-NN.md`.
+- `ARCH_PROPOSED`, `by=user` → show the user `specs/{name}/arch/ARCH-NN.md` and ask again whether to apply it. Never send it to ODIN without that answer.
+- `ARCH_ACCEPTED` and no later `SPEC_DRAFTED`/`PLAN_DRAFTED` from odin citing the id → launch `odin` in the recorded mode with the file.
+- `ARCH_DISCARDED` → nothing to do.
+If an `ARCH_PROPOSED` has no file in `specs/{name}/arch/` (the session ended before it was saved), relaunch `athena` with the same id.
 
 Then check the integration review (entries with task `-` from heimdall):
 - All tasks `done` and no `READY_FOR_PR` for the current base and head → Phase 6 (launch `heimdall`).

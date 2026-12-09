@@ -13,7 +13,7 @@ or Jira/Linear
 ```
 
 1. **Spec.** Written by you and THOTH, or imported from a ticket. Requirements have ids (`REQ-01`...) and verifiable acceptance criteria.
-2. **Plan and tasks.** ODIN derives `plan.md` and `tasks.md` following `AGENTS.md`.
+2. **Plan and tasks.** ODIN derives `plan.md` and `tasks.md` following `AGENTS.md`. When an architecture decision is needed, ODIN or you can consult ATHENA (Architect / Planner), which returns a design proposal saved in `specs/<name>/arch/ARCH-NN.md`. ODIN decides what goes into the plan; a proposal you asked for is applied only if you accept it, and it returns to the step where you asked (spec or plan).
 3. **Consistency review.** `mimir` compares spec, plan and tasks and reports gaps and contradictions.
 4. **Approval.** The plan is executable only when `plan.md#Approvers` has `mimir`, `odin` and `user` ticked. Changing spec, plan or tasks afterwards resets all three.
 5. **Implementation.** TELCHAR takes tasks in dependency order, one commit per task.
@@ -39,6 +39,7 @@ details: ...
 | Agent | Model | Role | Tools |
 |---|---|---|---|
 | ODIN (Leader, `odin`) | opus | Writes/imports the spec as THOTH (Spec Writer, `DRAFT_SPEC`), derives plan and tasks, manages Approvers, answers TELCHAR’s questions (escalates to you if it cannot), closes tasks | Read, Grep, Glob, Write/Edit (only `specs/`), Bash (log append only) |
+| ATHENA (Architect / Planner, `athena`) | opus | Consulted by ODIN or by you while planning: proposes approach, alternatives and trade-offs, affected components, risks and a task split, checked against `ARCHITECTURE.md`. Raises auth/authz as questions for you. Modifies nothing; ODIN decides | Read, Grep, Glob, Bash (non-mutating) |
 | MIMIR (Spec Reviewer, `mimir`) | sonnet | Reports requirements without a task, tasks without a requirement, contradictions and unverifiable criteria. Modifies nothing | Read, Grep, Glob, Bash (log append only) |
 | TELCHAR (Developer, `telchar`) | sonnet | Implements tasks, asks ODIN instead of assuming, sets task status, commits | Read, Edit, Write, Grep, Glob, Bash (denylist) |
 | ARGUS (Code Reviewer, `argus`) | opus | Checks tasks against spec/plan/`ARCHITECTURE.md`/`AGENTS.md`, runs tests, lint and build, checks the tests are meaningful, and reviews auth/authz on every task | Read, Grep, Glob, Bash (non-mutating) |
@@ -54,7 +55,7 @@ Every task lists at least `argus`; tasks that create or change an entry point al
 ```
 install.sh                     # installer (curl ... | bash), not copied into projects
 .claude/
-  agents/                      # the six subagents
+  agents/                      # the seven subagents
   skills/sdd/SKILL.md          # orchestration (/sdd, /sdd init)
   skills/sdd/templates/
     project/AGENTS.md          # flow conventions + checklist of what each repo must define
@@ -89,7 +90,7 @@ bash install.sh --version v0.1.0
 
 **What it does**
 
-- Copies into `.claude/` only the files the harness owns: `agents/` (the six subagents), `hooks/` and `skills/sdd/` (including the templates). Other files in `.claude/` (your settings, other agents or skills) are not touched.
+- Copies into `.claude/` only the files the harness owns: `agents/` (the seven subagents), `hooks/` and `skills/sdd/` (including the templates). Other files in `.claude/` (your settings, other agents or skills) are not touched.
 - Creates `AGENTS.md` and `docs/ARCHITECTURE.md` from the templates **only if they do not exist** (same rule as `/sdd init`). It never creates or touches `specs/`.
 - Writes `.claude/.sdd-harness`, a manifest with the installed version and files, used for updates and uninstalling. Commit it together with `.claude/`.
 - Runs the hook tests at the end.
@@ -163,7 +164,7 @@ States: `todo → in-progress → blocked → in-review → changes-requested �
 
 **`status.md`**, append-only log: `YYYY-MM-DD HH:MM | agent | T-xx | EVENT | notes`
 
-Events: `SPEC_DRAFTED`, `PLAN_DRAFTED`, `CLARIFICATION_REQUESTED`, `SPEC_REVIEWED`, `APPROVED`, `PLAN_RESET`, `ANSWERED`, `TASK_STARTED`, `QUESTION`, `BLOCKED`, `READY_FOR_REVIEW`, `REVIEW_OK`, `CHANGES_REQUESTED`, `VULNS_FOUND`, `ESCALATED` (auth/authz finding without a recorded user decision), `DONE`, `TASK_REOPENED` (ODIN reopened a task after the integration review), `INTEGRATION_CHANGES_REQUESTED` (HEIMDALL requested changes), `READY_FOR_PR` (HEIMDALL approved a specific base and head).
+Events: `SPEC_DRAFTED`, `PLAN_DRAFTED`, `ARCH_REQUESTED` (ODIN or you asked ATHENA; records the `ARCH-NN` id, requester and mode), `ARCH_PROPOSED` (ATHENA returned a proposal, saved as `specs/<name>/arch/ARCH-NN.md`), `ARCH_BLOCKED` (ATHENA lacks context), `ARCH_ACCEPTED`/`ARCH_DISCARDED` (your decision on a proposal you asked for), `CLARIFICATION_REQUESTED`, `SPEC_REVIEWED`, `APPROVED`, `PLAN_RESET`, `ANSWERED`, `TASK_STARTED`, `QUESTION`, `BLOCKED`, `READY_FOR_REVIEW`, `REVIEW_OK`, `CHANGES_REQUESTED`, `VULNS_FOUND`, `ESCALATED` (auth/authz finding without a recorded user decision), `DONE`, `TASK_REOPENED` (ODIN reopened a task after the integration review), `INTEGRATION_CHANGES_REQUESTED` (HEIMDALL requested changes), `READY_FOR_PR` (HEIMDALL approved a specific base and head).
 
 Agents write it only with:
 ```
@@ -177,7 +178,7 @@ Each agent declares `PreToolUse` hooks in its frontmatter; they apply only while
 | Guard | Profile | Effect |
 |---|---|---|
 | `guard-bash.sh` | `append-only` (odin, mimir) | Only the `echo ... >> specs/<name>/status.md` form. The text may contain `$(date '+%Y-%m-%d %H:%M')` and nothing else that expands (no `$`, backticks, quotes or backslashes) |
-| | `verify` (argus, talos, heimdall) | The log echo, or non-mutating commands. Blocks redirections, `rm`/`mv`/`cp`/`tee`, `sed -i`, git mutations, dependency installs, `sudo`, `curl \| sh` |
+| | `verify` (athena, argus, talos, heimdall) | The log echo, or non-mutating commands. Blocks redirections, `rm`/`mv`/`cp`/`tee`, `sed -i`, git mutations, dependency installs, `sudo`, `curl \| sh` |
 | | `developer` | Broad Bash with a denylist: recursive/forced `rm`, `sudo`, `git push`, destructive git, `--no-verify`, `--force`, dependency installs (ask ODIN), piping downloads to a shell, redirecting outside the project |
 | `guard-write.sh` | `leader` | Write/Edit only under `specs/` |
 | | `developer` | Code and `specs/*/tasks.md` only; blocks `spec.md`, `plan.md`, `docs/`, `AGENTS.md`, `.claude/` |

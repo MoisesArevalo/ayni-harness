@@ -6,7 +6,7 @@
 
 ## 1. SDD flow (fixed part of the harness)
 
-Agents in `.claude/agents/`: `odin` (opus), `mimir` (sonnet), `telchar` (sonnet),
+Agents in `.claude/agents/`: `odin` (opus), `athena` (opus), `mimir` (sonnet), `telchar` (sonnet),
 `argus` (opus), `talos` (opus), `heimdall` (opus). The main session orchestrates them with `/sdd`; the
 subagents do not call each other or talk to the user: each one ends with a `## RESULT` block.
 
@@ -16,7 +16,8 @@ spec.md  ->  plan.md + tasks.md  ->  mimir  ->  approvals  ->  telchar  ->  task
 
 - `spec.md`: written by the user and THOTH, or imported from a ticket (Jira/Linear). Requirements with ids
   (`REQ-01`...) and **verifiable** acceptance criteria.
-- `plan.md` and `tasks.md`: derived by ODIN. A plan is executable only when `plan.md#Approvers` has
+- `plan.md` and `tasks.md`: derived by ODIN. While planning, ODIN or the user can consult ATHENA (Architect / Planner)
+  for a design proposal, saved in `specs/{name}/arch/ARCH-NN.md`; ATHENA writes nothing and ODIN decides what goes into the plan. A plan is executable only when `plan.md#Approvers` has
   `mimir`, `odin` and `user` ticked. If spec/plan/tasks change afterwards, the approvals are reset.
 - `tasks.md`, per task: `Covers` (requirements), `Acceptance` (verifiable), `Depends on`, `Reviewers`, `Status`.
 - States: `todo -> in-progress -> blocked -> in-review -> changes-requested -> done`.
