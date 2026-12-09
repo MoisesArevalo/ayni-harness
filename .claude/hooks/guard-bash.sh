@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # PreToolUse guard for the Bash tool. Usage: guard-bash.sh <profile>
-#   append-only : only the status.md log line is allowed (leader, spec-reviewer)
-#   verify      : log line OR non-mutating commands (reviewer, security-reviewer)
+#   append-only : only the status.md log line is allowed (ODIN, MIMIR)
+#   verify      : log line OR non-mutating commands (ARGUS, TALOS)
 #   developer   : broad Bash with a denylist of dangerous commands
 # Exit 2 = block (stderr is shown to the agent). Best-effort guard, not a sandbox.
 set -u
@@ -94,9 +94,9 @@ case "$profile" in
     [[ "$cmd" =~ --force ]] && deny "--force flags are not allowed."
     pipes_to_shell && deny "piping downloads to a shell is not allowed."
     redirects_outside && deny "redirecting output outside the project is not allowed."
-    installs_deps && deny "installing/updating dependencies requires asking the leader first (QUESTION -> leader)."
+    installs_deps && deny "installing/updating dependencies requires asking ODIN first (QUESTION -> odin)."
     if [[ "$cmd" =~ (specs/[^[:space:]]*(spec|plan)\.md|docs/|AGENTS\.md|\.claude/) ]] && mutates; then
-      deny "developer cannot modify spec.md, plan.md, docs/, AGENTS.md or .claude/. Ask the leader."
+      deny "TELCHAR cannot modify spec.md, plan.md, docs/, AGENTS.md or .claude/. Ask ODIN."
     fi
     exit 0
     ;;

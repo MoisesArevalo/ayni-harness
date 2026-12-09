@@ -24,7 +24,7 @@ check() {
   fi
 }
 
-LOG='echo "$(date '"'"'+%Y-%m-%d %H:%M'"'"') | reviewer | T-01 | REVIEW_OK | all good; 2 tests ran & passed" >> specs/demo/status.md'
+LOG='echo "$(date '"'"'+%Y-%m-%d %H:%M'"'"') | argus | T-01 | REVIEW_OK | all good; 2 tests ran & passed" >> specs/demo/status.md'
 
 # --- status.md append: allowed in every Bash profile
 for p in append-only verify developer; do bash_case allow "$p" "$LOG"; done

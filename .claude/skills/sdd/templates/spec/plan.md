@@ -7,8 +7,8 @@
 
 ### Entry points and auth
 <!-- One row per entry point the plan creates or changes. Every row must comply with spec.md#Auth decision;
-     an entry point not covered there is an open question for the user (ESCALATE), not a decision for the leader.
-     Every task that creates or changes an entry point lists security-reviewer. -->
+     an entry point not covered there is an open question for the user (ESCALATE), not a decision for ODIN.
+     Every task that creates or changes an entry point lists talos. -->
 | Entry point | Auth decision it follows | How the implementation complies | Task |
 |---|---|---|---|
 
@@ -18,9 +18,9 @@
 
 ## Approvers
 <!-- Executable only with all three boxes ticked. Replace <timestamp> when ticking.
-     spec-reviewer: its approval is recorded as APPROVED in status.md; the leader ticks its box citing that entry.
+     mimir: its approval is recorded as APPROVED in status.md; ODIN ticks its box citing that entry.
      user: only after the user's explicit approval.
      If spec, plan or tasks change afterwards, all boxes are unticked. -->
-- [ ]  spec-reviewer - <timestamp>
-- [ ]  leader - <timestamp>
+- [ ]  mimir - <timestamp>
+- [ ]  odin - <timestamp>
 - [ ]  user - <timestamp>

@@ -16,7 +16,7 @@ REPO="${SDD_HARNESS_REPO:-MoisesArevalo/ayni-harness}"
 MANIFEST_NAME=".sdd-harness"
 TMP_DIR=""
 ENGINE_PATHS=(".claude/agents" ".claude/hooks" ".claude/skills/sdd")
-HARNESS_AGENTS=(leader spec-reviewer developer reviewer security-reviewer)
+HARNESS_AGENTS=(odin mimir telchar argus talos)
 
 c_red=""; c_yel=""; c_grn=""; c_dim=""; c_off=""
 if [ -t 1 ]; then c_red=$'\e[31m'; c_yel=$'\e[33m'; c_grn=$'\e[32m'; c_dim=$'\e[2m'; c_off=$'\e[0m'; fi

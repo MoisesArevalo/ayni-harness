@@ -24,12 +24,12 @@ esac
 
 case "$profile" in
   leader)
-    [[ "$rel" == specs/* ]] || deny "leader can only write under specs/ (tried '$rel')."
+    [[ "$rel" == specs/* ]] || deny "ODIN can only write under specs/ (tried '$rel')."
     ;;
   developer)
     [[ "$rel" =~ ^specs/[^/]+/tasks\.md$ ]] && exit 0
-    [[ "$rel" == specs/* ]] && deny "developer may only edit specs/<name>/tasks.md (Status field). Ask the leader to change '$rel'."
-    [[ "$rel" == docs/* || "$rel" == AGENTS.md || "$rel" == .claude/* ]] && deny "developer cannot modify '$rel'. Ask the leader."
+    [[ "$rel" == specs/* ]] && deny "TELCHAR may only edit specs/<name>/tasks.md (Status field). Ask ODIN to change '$rel'."
+    [[ "$rel" == docs/* || "$rel" == AGENTS.md || "$rel" == .claude/* ]] && deny "TELCHAR cannot modify '$rel'. Ask ODIN."
     ;;
   *)
     deny "unknown guard profile '$profile'."

@@ -24,10 +24,10 @@
 <!-- Technical, security, performance, compatibility. -->
 
 ### Open questions
-<!-- What the leader must resolve with the user before planning. -->
+<!-- What ODIN must resolve with the user before planning. -->
 
 ## Auth decision
-<!-- Mandatory. Without it the spec is not complete and the leader does not plan.
+<!-- Mandatory. Without it the spec is not complete and ODIN does not plan.
      Only the user decides auth/authz. "Local", "internal", "prototype", "no auth by design" or "non-goal"
      written by an agent or taken from the brief is NOT a decision.
      One entry per entry point (HTTP route, CLI option that opens a listener, bind address/--host,
