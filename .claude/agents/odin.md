@@ -1,5 +1,5 @@
 ---
-name: odin
+name: "Odin (leader)"
 description: SDD flow leader. Use it to write or import spec.md, derive plan.md and tasks.md, manage the Approvers, answer TELCHAR’s questions, close tasks (done) and escalate to the user whatever it cannot resolve. It does not write code.
 model: opus
 tools: Read, Grep, Glob, Write, Edit, Bash

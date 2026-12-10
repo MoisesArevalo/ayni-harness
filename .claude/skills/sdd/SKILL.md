@@ -33,6 +33,20 @@ Prepares the current repo. Idempotent: running it again never overwrites anythin
 3. If `specs/{name}/` does not exist, create it from the templates with Bash, without overwriting: `mkdir -p specs/{name} && cp -n <templates>/spec/*.md specs/{name}/`. Then replace the `<spec_name>`/`<Name>` placeholders in `spec.md`, `plan.md` and `tasks.md` with `{name}`. Leave `status.md` exactly as copied: after creation it is only appended to by the agents.
 4. If it already exists, resume it (see "Resuming a flow").
 
+## Agent names
+
+Use the full Claude Code name as the Agent tool's `subagent_type`. The short IDs used below also appear in `RESULT` routing, approvals, reviewer assignments, and status logs. Use the full name when referring to an agent in a user-facing update.
+
+| Workflow ID | Claude Code name |
+|---|---|
+| `odin` | `Odin (leader)` |
+| `athena` | `Athena (architect and planner)` |
+| `mimir` | `Mimir (spec reviewer)` |
+| `telchar` | `Telchar (developer)` |
+| `argus` | `Argus (code reviewer)` |
+| `talos` | `Talos (security reviewer)` |
+| `heimdall` | `Heimdall (integration reviewer)` |
+
 ## Orchestrator rules
 - Read `AGENTS.md` and `specs/{name}/status.md` when resuming a flow, to know where it stands.
 - When launching an agent, give it in the prompt: `name`, the mode/task, and whatever another agent returned (its questions, answers, findings). Subagents do not see the conversation.

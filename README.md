@@ -38,13 +38,13 @@ details: ...
 
 | Agent | Model | Role | Tools |
 |---|---|---|---|
-| ODIN (Leader, `odin`) | opus | Writes/imports the spec as THOTH (Spec Writer, `DRAFT_SPEC`), derives plan and tasks, manages Approvers, answers TELCHAR’s questions (escalates to you if it cannot), closes tasks | Read, Grep, Glob, Write/Edit (only `specs/`), Bash (log append only) |
-| ATHENA (Architect / Planner, `athena`) | opus | Consulted by ODIN or by you while planning: proposes approach, alternatives and trade-offs, affected components, risks and a task split, checked against `ARCHITECTURE.md`. Raises auth/authz as questions for you. Modifies nothing; ODIN decides | Read, Grep, Glob, Bash (non-mutating) |
-| MIMIR (Spec Reviewer, `mimir`) | sonnet | Reports requirements without a task, tasks without a requirement, contradictions and unverifiable criteria. Modifies nothing | Read, Grep, Glob, Bash (log append only) |
-| TELCHAR (Developer, `telchar`) | sonnet | Implements tasks, asks ODIN instead of assuming, sets task status, commits | Read, Edit, Write, Grep, Glob, Bash (denylist) |
-| ARGUS (Code Reviewer, `argus`) | opus | Checks tasks against spec/plan/`ARCHITECTURE.md`/`AGENTS.md`, runs tests, lint and build, checks the tests are meaningful, and reviews auth/authz on every task | Read, Grep, Glob, Bash (non-mutating) |
-| TALOS (Security Reviewer, `talos`) | opus | Auth/authz of every entry point, secrets, least privilege, outdated dependencies, injection and other gaps; requests fixes from TELCHAR or escalates auth decisions | Read, Grep, Glob, Bash (non-mutating) |
-| HEIMDALL (Integration Reviewer, `heimdall`) | opus | Reviews the full PR diff for cross-task regressions, compatibility and integration coverage | Read, Grep, Glob, Bash (non-mutating) |
+| Odin (leader) (`odin`) | opus | Writes/imports the spec as THOTH (Spec Writer, `DRAFT_SPEC`), derives plan and tasks, manages Approvers, answers TELCHAR’s questions (escalates to you if it cannot), closes tasks | Read, Grep, Glob, Write/Edit (only `specs/`), Bash (log append only) |
+| Athena (architect and planner) (`athena`) | opus | Consulted by ODIN or by you while planning: proposes approach, alternatives and trade-offs, affected components, risks and a task split, checked against `ARCHITECTURE.md`. Raises auth/authz as questions for you. Modifies nothing; ODIN decides | Read, Grep, Glob, Bash (non-mutating) |
+| Mimir (spec reviewer) (`mimir`) | sonnet | Reports requirements without a task, tasks without a requirement, contradictions and unverifiable criteria. Modifies nothing | Read, Grep, Glob, Bash (log append only) |
+| Telchar (developer) (`telchar`) | sonnet | Implements tasks, asks ODIN instead of assuming, sets task status, commits | Read, Edit, Write, Grep, Glob, Bash (denylist) |
+| Argus (code reviewer) (`argus`) | opus | Checks tasks against spec/plan/`ARCHITECTURE.md`/`AGENTS.md`, runs tests, lint and build, checks the tests are meaningful, and reviews auth/authz on every task | Read, Grep, Glob, Bash (non-mutating) |
+| Talos (security reviewer) (`talos`) | opus | Auth/authz of every entry point, secrets, least privilege, outdated dependencies, injection and other gaps; requests fixes from TELCHAR or escalates auth decisions | Read, Grep, Glob, Bash (non-mutating) |
+| Heimdall (integration reviewer) (`heimdall`) | opus | Reviews the full PR diff for cross-task regressions, compatibility and integration coverage | Read, Grep, Glob, Bash (non-mutating) |
 
 Agent definitions live in `.claude/agents/`. You can add more reviewers: list them in a task's `Reviewers:` field and a task is not `done` until each one approves. A new reviewer must include the "Authentication and authorization (mandatory on every review)" section (copy it from `argus.md`) and the `auth/authz:` line in its `RESULT`.
 

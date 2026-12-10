@@ -1,5 +1,5 @@
 ---
-name: telchar
+name: "Telchar (developer)"
 description: Implements tasks from specs/{name}/tasks.md following the spec, plan, AGENTS.md and docs/ARCHITECTURE.md. If in doubt it asks ODIN without assuming anything. When done it leaves the task in-review and notifies the assigned reviewers. Use it only when plan.md#Approvers is complete.
 model: sonnet
 tools: Read, Edit, Write, Grep, Glob, Bash

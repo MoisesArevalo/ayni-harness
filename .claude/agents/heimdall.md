@@ -1,5 +1,5 @@
 ---
-name: heimdall
+name: "Heimdall (integration reviewer)"
 description: Integration Reviewer. Reviews the complete feature diff against the PR base after all task reviews pass. Checks cross-task interactions, compatibility and integration tests. Runs once for each candidate diff before a PR is opened.
 model: opus
 tools: Read, Grep, Glob, Bash

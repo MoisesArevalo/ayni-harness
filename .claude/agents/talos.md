@@ -1,5 +1,5 @@
 ---
-name: talos
+name: "Talos (security reviewer)"
 description: Security reviewer. Verifies that what TELCHAR implemented meets specs/{name}/{plan,tasks}.md and reviews security, least privilege, credentials in code, outdated libraries and new security gaps. Requests corrections from TELCHAR. It does not modify code.
 model: opus
 tools: Read, Grep, Glob, Bash

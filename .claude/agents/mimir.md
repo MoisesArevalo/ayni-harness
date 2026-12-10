@@ -1,5 +1,5 @@
 ---
-name: mimir
+name: "Mimir (spec reviewer)"
 description: SDD consistency reviewer. Compares spec.md, plan.md and tasks.md and reports requirements without a task, tasks without a requirement, contradictions and unverifiable acceptance criteria. It does not modify files. Use it before asking for the plan approvals.
 model: sonnet
 tools: Read, Grep, Glob, Bash
