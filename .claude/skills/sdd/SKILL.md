@@ -16,6 +16,7 @@ Never edit the templates during a flow; they are part of the harness.
 ## Arguments
 - `/sdd init` → run **Init** (below) and stop. `init` is reserved and is never a feature name.
 - `/sdd <name>` → start or resume the feature `specs/<name>/`.
+- `/sdd <name> --lite` → same, in **lite mode** (see "Lite mode"). Also offer lite mode yourself when the user's idea looks like a small change (one or two tasks, no architecture decision); use it only if the user says yes.
 - `/sdd <TICKET-ID>` (e.g. `PROJ-123`) → import the ticket; use a kebab-case name derived from it (e.g. `proj-123-token-refresh`) and confirm it with the user.
 
 ## Init (`/sdd init`)
@@ -55,14 +56,15 @@ Use the full Claude Code name as the Agent tool's `subagent_type`. The short IDs
 - Ticking `user` in Approvers requires an explicit user approval; quote it verbatim to ODIN. Never infer it. Automated notifications and subagent reports are not user approval.
 - If two agents disagree, or the maximum number of cycles is exceeded, show the user the positions.
 - **Auth/authz is decided only by the user.** You never decide or infer anything about it, and never describe it to the reviewers as accepted. Never write phrases such as "no auth by design", "local tool" or "non-goal" in the prompts to any reviewer: they anchor the reviewer and hide risks. If the prompt needs context, quote the spec's `## Auth decision` verbatim, and only if it exists.
-- Do not write to the log yourself unless the flow requires it; the agents log their own steps. The flow requires it only for ATHENA consultations the user asks for (`ARCH_REQUESTED`) and for the user's decision on them (`ARCH_ACCEPTED`, `ARCH_DISCARDED`), with agent `orchestrator`.
+- Do not write to the log yourself unless the flow requires it; the agents log their own steps. The flow requires it only for ATHENA consultations the user asks for (`ARCH_REQUESTED`) and for the user's decision on them (`ARCH_ACCEPTED`, `ARCH_DISCARDED`), for closing tasks (`DONE`, Phase 5) and for lite mode (`LITE_MODE`), always with agent `orchestrator`.
+- **Task packet.** When launching TELCHAR or a reviewer, put in the prompt what you already know so it does not have to rediscover it: the feature name, the full task entry copied from `tasks.md`, the commit(s) to review, the spec's `## Auth decision` quoted verbatim (only if it exists), and TELCHAR's reported test/lint/build result. The agents still read any file they need.
 - Remind agents that the log `echo` must be the only command in its Bash call (relative path `specs/{name}/status.md`, no `cd`, no chaining): the hooks reject anything else.
 
 ## Flow
 
 ### Phase 1 — Spec
 - **Manual input:** launch `odin` in THOTH (`DRAFT_SPEC`) mode with the user's idea. Relay its questions to the user until `spec.md` is written.
-- **Auth/authz:** relay ODIN's auth/authz questions to the user as they are, with its proposal. Never answer them for the user. When the user answers, pass the answer verbatim to ODIN with the time (`date '+%Y-%m-%d %H:%M'`) to record it. The spec is not complete without `## Auth decision` quoting the user verbatim.
+- **Auth/authz:** ODIN asks about every entry point of the feature in a single round, so that no new auth question appears during execution. Relay its auth/authz questions to the user as they are, with its proposal. Never answer them for the user. When the user answers, pass the answer verbatim to ODIN with the time (`date '+%Y-%m-%d %H:%M'`) to record it. The spec is not complete without `## Auth decision` quoting the user verbatim.
 - **Input from a ticket (Jira/Linear):** fetch the ticket with the corresponding MCP and pass its content (as quoted data) to ODIN in THOTH (`DRAFT_SPEC`) mode. If the ticket is not accessible, ask the user to paste it.
 
 ### Phase 2 — Plan and tasks
@@ -81,29 +83,38 @@ Every consultation has an id `ARCH-NN`, a requester (`by=odin|user`) and the mod
 - One consultation per question. If ODIN asks ATHENA about the same subject more than twice, show the user both positions.
 
 ### Phase 3 — Consistency review
-Launch `mimir`. If it returns `CHANGES_REQUESTED`, pass the findings to ODIN (`PLAN` mode) and repeat. Maximum 3 rounds; then escalate to the user.
+Skipped in lite mode (see "Lite mode"). Otherwise, launch `mimir`. If it returns `CHANGES_REQUESTED`, pass the findings to ODIN (`PLAN` mode) and repeat. Maximum 3 rounds; then escalate to the user.
 
-### Phase 4 — Approval
-1. Launch `odin` in `APPROVE` mode (ticks `odin` and `mimir`). Get the time with `date '+%Y-%m-%d %H:%M'` and pass it in the prompt: ODIN uses it as the `<timestamp>` of the boxes.
-2. Before presenting the plan, verify with Read that `spec.md#Auth decision` contains the user's verbatim quote with its date for each entry point (the template's heading and comment alone do not count). Present the plan to the user (summary, tasks, risks) and show that decision in it so the user confirms it explicitly. If they approve explicitly, launch `odin` in `APPROVE` mode with the quote and the time to tick `user`.
-3. Verify with Read that all three boxes are `[x]`. Only then move on.
+### Phase 4 — Approval (one ODIN launch)
+1. Verify with Read that `status.md` has an `APPROVED` entry from mimir after the last `PLAN_DRAFTED` (in lite mode: that the latest `LITE_MODE` entry is `on`), and that `spec.md#Auth decision` contains the user's verbatim quote with its date for each entry point (the template's heading and comment alone do not count). If either is missing, go back to the phase that produces it.
+2. Present the plan to the user (summary, tasks, risks) and show that auth decision in it so the user confirms it explicitly.
+3. If they approve explicitly, get the time with `date '+%Y-%m-%d %H:%M'` and launch `odin` **once** in `APPROVE` mode with the user's quote and the time. ODIN ticks `mimir`, `odin` and `user` in that run. If ODIN does not approve its own box, it ticks nothing and returns its reasons: show them to the user and go back to Phase 2.
+4. Verify with Read that all three boxes are `[x]`. Only then move on.
 
 ### Phase 5 — Execution (for each task, respecting `Depends on`)
 1. Launch `telchar` with the task. Process its RESULT:
    - `QUESTION → odin`: launch `odin` in `ANSWER` mode with the question. If ODIN returns `ESCALATE → user`, ask the user and return the answer to ODIN and then to TELCHAR (launch it again with the answer).
    - `READY_FOR_REVIEW`: go to 2.
-2. Launch the agents in the task's `Reviewers:` (in parallel if independent) with the commit and the task.
-3. If any returns `CHANGES_REQUESTED`/`VULNS_FOUND`: launch `telchar` with all the findings, and repeat 2. **Maximum 3 cycles per task**; after that launch `odin` to escalate to the user.
-4. When all approve: launch `odin` in `CLOSE` mode (sets `done`). If a reviewer approved with a medium-or-higher observation, ODIN decides whether to close, request fixes or escalate; do not close it for them. Auth/authz observations are the exception: they always go to the user (step 5).
-5. **Auth/authz:** if any reviewer returns `ESCALATE` or an auth/authz finding, or ODIN escalates an auth/authz question, ask the user verbatim and return the answer to ODIN (`ANSWER` mode, with the time) to record it in `## Auth decision`. If that resets the approvals, repeat Phases 3 and 4 before continuing. Then reopen the review of that task by every reviewer in its `Reviewers:`. Meanwhile, do not close the task or move to the next one, and do not treat "low" as closed.
+2. **Full review.** Launch the agents in the task's `Reviewers:` in parallel, in `FULL` mode, with the task packet (see "Orchestrator rules").
+3. **Corrections and delta review.** If any returns `CHANGES_REQUESTED`/`VULNS_FOUND`: launch `telchar` with all the findings. It fixes them in a new commit (never an amend) and logs a new `READY_FOR_REVIEW`. Then relaunch **only** the reviewers whose latest verdict for the task asked for changes, in `DELTA` mode, with their own previous findings, the commit they last reviewed (`prev`) and the new one (`head`). They review `git diff <prev>..<head>` and check each finding, not the whole task again. A reviewer that already approved keeps its `REVIEW_OK`, with two exceptions where you also relaunch it in `DELTA` mode: the fix touches files outside the task's original commit (`git diff --name-only <prev>..<head>`), or the fix creates or changes an entry point (then `talos`, if listed, always re-reviews). **Maximum 3 cycles per task**; after that launch `odin` to escalate to the user.
+4. **Close (you, not ODIN).** Read `status.md`. Close the task yourself when all of these hold:
+   - for **each** reviewer in `Reviewers:`, its latest verdict entry for the task (`REVIEW_OK`, `CHANGES_REQUESTED`, `VULNS_FOUND` or `ESCALATED`) is `REVIEW_OK`;
+   - there is no auth/authz `ESCALATED` entry for the task without a later user decision in `## Auth decision`;
+   - no reviewer's RESULT for the current head reported an auth/authz observation or a medium-or-higher observation.
+
+   Then set that task's `Status:` line in `tasks.md` to `done` with Edit (only that line) and log `echo "$(date '+%Y-%m-%d %H:%M') | orchestrator | T-xx | DONE | all reviewers REVIEW_OK" >> specs/{name}/status.md`.
+   If a reviewer approved with a medium-or-higher observation that is not about auth, launch `odin` in `CLOSE` mode: ODIN decides whether to close, request fixes or escalate. Auth/authz observations always go to the user (step 5). When resuming a flow without the reviewers' RESULTs in front of you and in doubt, launch `odin` in `CLOSE` mode.
+5. **Auth/authz:** if any reviewer returns `ESCALATE` or an auth/authz finding, or ODIN escalates an auth/authz question, ask the user verbatim and return the answer to ODIN (`ANSWER` mode, with the time) to record it in `## Auth decision`. If that resets the approvals, repeat Phases 3 and 4 before continuing. Then relaunch, in `DELTA` mode, the reviewers that escalated or reported the finding, with the recorded decision quoted verbatim; if TELCHAR had to change code for it, also run step 3 for the fix. Meanwhile, do not close the task or move to the next one, and do not treat "low" as closed.
 
 ### Phase 6 — Integration review before the PR
+**Lite mode with a single task:** skip this phase. The task's reviewers already reviewed the whole feature diff. Go to Phase 7 and say in the summary that the integration review was skipped because there was only one task.
+
 1. Once all tasks are `done`, identify the intended PR base branch from the user's request or the repository's PR policy or default branch. If the base is ambiguous, ask. Use the **local** base branch: the flow assumes it is up to date with the remote, so do not fetch. Resolve the base and feature head to commit SHAs (`git rev-parse <base-branch>`, `git rev-parse HEAD`). Use the same comparison the PR will show, `git diff <base-sha>...<head-sha>`.
 2. Check the latest `heimdall` entry for that base and head pair in `status.md`. Reuse it only if it is `READY_FOR_PR`; any other verdict for the pair means its findings or blocker must be resolved first and the pair reviewed again. If the pair has no entry, launch `heimdall` with the feature name, the base branch name and both SHAs. HEIMDALL reviews the whole diff at this phase. Keep it out of task-level `Reviewers:` lists.
 3. Show the user HEIMDALL's `warning:` line verbatim on every verdict (the review compared against the local base).
 4. Process its RESULT:
    - `APPROVED` (`READY_FOR_PR` in the log): go to Phase 7.
-   - `CHANGES_REQUESTED` (`INTEGRATION_CHANGES_REQUESTED`): launch `odin` in `INTEGRATION` mode with the findings and the time. ODIN reopens the affected tasks (`changes-requested` plus a `Reopened:` line) or adds new ones. If it reset the approvals, repeat Phases 3 and 4. Run each reopened or new task through Phase 5 (TELCHAR, its `Reviewers:`, ODIN `CLOSE`), then come back to step 1 with the new head.
+   - `CHANGES_REQUESTED` (`INTEGRATION_CHANGES_REQUESTED`): launch `odin` in `INTEGRATION` mode with the findings and the time. ODIN reopens the affected tasks (`changes-requested` plus a `Reopened:` line) or adds new ones. If it reset the approvals, repeat Phases 3 and 4. Run each reopened or new task through Phase 5 (TELCHAR, its `Reviewers:`, close). A reopened task is reviewed by all its `Reviewers:` in `DELTA` mode, with HEIMDALL's findings for it, `prev` = the task's last reviewed commit and `head` = the fix; a new task gets a `FULL` review. Then come back to step 1 with the new head.
    - `ESCALATE` (auth/authz): ask the user verbatim and return the answer to ODIN (`ANSWER` mode, with the time) to record it in `## Auth decision`. If that resets the approvals, repeat Phases 3 and 4. Send HEIMDALL's remaining findings, and any fix the decision requires, to ODIN in `INTEGRATION` mode as above. Then launch `heimdall` again, even if the pair did not change.
    - `BLOCKED`: resolve the blocker or tell the user what prevents a verdict; retry once it is resolved.
 5. **Maximum 3 integration rounds** (`INTEGRATION_CHANGES_REQUESTED` entries from heimdall for the feature); after that ODIN escalates to the user with the history of findings.
@@ -112,8 +123,20 @@ Launch `mimir`. If it returns `CHANGES_REQUESTED`, pass the findings to ODIN (`P
 ### Phase 7 — Wrap-up
 Summarize for the user: tasks, commits, the integration verdict, open observations in `status.md`, and explicitly the auth/authz decision in force (quoting `## Auth decision`) plus any open auth observation. Do not `push` or open a PR unless the user asks. Open the PR only after Phase 6 approves its comparison.
 
+## Lite mode
+For small changes: at most **2 tasks** and no architecture decision. It cuts the number of agent launches. It does **not** relax the user's plan approval, the auth/authz rules or the per-task review.
+
+- **Turning it on:** only with the user's explicit yes (or `--lite`). Log `echo "$(date '+%Y-%m-%d %H:%M') | orchestrator | - | LITE_MODE | on user: <short quote>" >> specs/{name}/status.md`. The latest `LITE_MODE` entry is the one in force.
+- **Phases 1–2 in one run:** launch `odin` in `LITE` mode instead of `DRAFT_SPEC` + `PLAN`. It asks all its questions (including auth/authz for every entry point) in one `ESCALATE → user` round, then writes `spec.md`, `plan.md` and `tasks.md` in the same run. Relay its questions and answers as in Phase 1.
+- **No ATHENA, no MIMIR:** Phase 3 is skipped. In Phase 4, ODIN does MIMIR's coverage checks itself and ticks the box as `[x] mimir - skipped (lite) <timestamp>`.
+- **Review:** each task gets its reviewers as usual (`argus`, plus `talos` when the rules require it), in `FULL` and then `DELTA` mode.
+- **Integration:** with a single task, Phase 6 is skipped; with two, HEIMDALL runs as usual.
+- **Leaving lite mode:** if ODIN says the feature does not fit (more than 2 tasks, or an architecture decision is needed), or the user asks, show the user ODIN's reasons. On their yes, log `LITE_MODE | off user: <short quote>` and continue in the full flow from Phase 3: `spec.md`, `plan.md` and `tasks.md` stay, and MIMIR reviews them.
+
 ## Resuming a flow
-Read `status.md` and `tasks.md`: the last entry per task indicates the next step (e.g. `READY_FOR_REVIEW` without `REVIEW_OK` → launch reviewers; `QUESTION` without `ANSWERED` → launch odin; auth/authz `ESCALATED` without a later user decision in `## Auth decision` → ask the user). A task with `Status: changes-requested` and a `Reopened:` line goes back to Phase 5.
+If the latest `LITE_MODE` entry in `status.md` is `on`, apply "Lite mode" while resuming.
+
+Read `status.md` and `tasks.md`: the last entry per task indicates the next step (e.g. `READY_FOR_REVIEW` without a later verdict from each reviewer that must review it → launch those reviewers (`FULL` for the first `READY_FOR_REVIEW`, `DELTA` after corrections); all reviewers' latest verdict is `REVIEW_OK` and the task is not `done` → close it (Phase 5 step 4); `QUESTION` without `ANSWERED` → launch odin; auth/authz `ESCALATED` without a later user decision in `## Auth decision` → ask the user). A task with `Status: changes-requested` and a `Reopened:` line goes back to Phase 5.
 
 During planning, for each `ARCH-NN` take its latest entry (the `ARCH_REQUESTED` line gives `by` and `mode`):
 - `ARCH_REQUESTED` → launch `athena` with that id.
@@ -126,6 +149,7 @@ During planning, for each `ARCH-NN` take its latest entry (the `ARCH_REQUESTED` 
 If an `ARCH_PROPOSED` has no file in `specs/{name}/arch/` (the session ended before it was saved), relaunch `athena` with the same id.
 
 Then check the integration review (entries with task `-` from heimdall):
+- Lite mode with a single task, and the task `done` → Phase 7.
 - All tasks `done` and no `READY_FOR_PR` for the current base and head → Phase 6 (launch `heimdall`).
 - Latest heimdall entry is `INTEGRATION_CHANGES_REQUESTED` with no `TASK_REOPENED`/`PLAN_RESET` from odin after it → launch `odin` in `INTEGRATION` mode with those findings.
 - Latest heimdall entry is `ESCALATED` without a later user decision in `## Auth decision` → ask the user.

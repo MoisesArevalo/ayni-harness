@@ -15,13 +15,15 @@ or Jira/Linear
 1. **Spec.** Written by you and THOTH, or imported from a ticket. Requirements have ids (`REQ-01`...) and verifiable acceptance criteria.
 2. **Plan and tasks.** ODIN derives `plan.md` and `tasks.md` following `AGENTS.md`. When an architecture decision is needed, ODIN or you can consult ATHENA (Architect / Planner), which returns a design proposal saved in `specs/<name>/arch/ARCH-NN.md`. ODIN decides what goes into the plan; a proposal you asked for is applied only if you accept it, and it returns to the step where you asked (spec or plan).
 3. **Consistency review.** `mimir` compares spec, plan and tasks and reports gaps and contradictions.
-4. **Approval.** The plan is executable only when `plan.md#Approvers` has `mimir`, `odin` and `user` ticked. Changing spec, plan or tasks afterwards resets all three.
+4. **Approval.** You approve the plan, and ODIN then ticks `mimir`, `odin` and `user` in `plan.md#Approvers` in a single run. The plan is executable only with all three ticked. Changing spec, plan or tasks afterwards resets all three.
 5. **Implementation.** TELCHAR takes tasks in dependency order, one commit per task.
-6. **Review.** Each task's assigned `Reviewers` approve or request changes (max 3 cycles, then ODIN escalates to you). A task is `done` only when **all** its reviewers approved.
+6. **Review.** Each task's assigned `Reviewers` review it in full and approve or request changes. After a fix (a new commit, never an amend), only the reviewers that asked for changes re-review, and only the fix diff (`DELTA` mode); max 3 cycles, then ODIN escalates to you. A task is `done` when the latest verdict of **each** of its reviewers is `REVIEW_OK`. The orchestrator closes clean tasks itself; ODIN is consulted only when a reviewer approved with a medium-or-higher observation.
 
 7. **Integration review.** After all tasks are `done`, HEIMDALL reviews the complete PR diff against the local base branch, which the flow assumes is up to date with the remote; every verdict carries a warning saying so. Approval (`READY_FOR_PR`) is recorded for the reviewed base and head, so resuming the flow does not repeat the same review. If it requests changes (`INTEGRATION_CHANGES_REQUESTED`), ODIN reopens the affected tasks, even `done` ones, with a `Reopened:` note, and they go through step 6 again (max 3 integration rounds). A PR still requires your authorization.
 
-**Auth/authz is always your decision.** Every reviewer checks authentication and authorization on every task. No agent can accept "no auth by design", "local tool" or "non-goal": the only valid decision is your answer, quoted verbatim with its date in the spec's `## Auth decision`. A finding without it is logged as `ESCALATED` and comes to you; changing that decision resets the approvals.
+**Lite mode** (`/sdd <name> --lite`, or when you accept the orchestrator's offer) is for small changes of at most 2 tasks without architecture decisions. ODIN writes spec, plan and tasks in one run (`LITE` mode), MIMIR and ATHENA are skipped (ODIN does the coverage checks and ticks `mimir - skipped (lite)`), and with a single task the integration review is skipped too. Your plan approval, the auth/authz rules and the per-task review stay the same.
+
+**Auth/authz is always your decision.** Auth/authz is reviewed on every task: by TALOS in detail when it is a reviewer of the task (ARGUS then only checks that every entry point in the diff is in the plan), otherwise by ARGUS. ODIN asks about every entry point in a single round while drafting the spec, and may answer a later question itself only when `## Auth decision` already quotes you for that same entry point and exposure. No agent can accept "no auth by design", "local tool" or "non-goal": the only valid decision is your answer, quoted verbatim with its date in the spec's `## Auth decision`. A finding without it is logged as `ESCALATED` and comes to you; changing that decision resets the approvals.
 
 ### Who talks to whom
 
@@ -38,15 +40,15 @@ details: ...
 
 | Agent | Model | Role | Tools |
 |---|---|---|---|
-| Odin (leader) (`odin`) | opus | Writes/imports the spec as THOTH (Spec Writer, `DRAFT_SPEC`), derives plan and tasks, manages Approvers, answers TELCHAR’s questions (escalates to you if it cannot), closes tasks | Read, Grep, Glob, Write/Edit (only `specs/`), Bash (log append only) |
+| Odin (leader) (`odin`) | opus | Writes/imports the spec as THOTH (Spec Writer, `DRAFT_SPEC`), derives plan and tasks, or all three at once in lite mode, manages Approvers, answers TELCHAR’s questions (escalates to you if it cannot), judges task closures with open observations | Read, Grep, Glob, Write/Edit (only `specs/`), Bash (log append only) |
 | Athena (architect and planner) (`athena`) | opus | Consulted by ODIN or by you while planning: proposes approach, alternatives and trade-offs, affected components, risks and a task split, checked against `ARCHITECTURE.md`. Raises auth/authz as questions for you. Modifies nothing; ODIN decides | Read, Grep, Glob, Bash (non-mutating) |
 | Mimir (spec reviewer) (`mimir`) | sonnet | Reports requirements without a task, tasks without a requirement, contradictions and unverifiable criteria. Modifies nothing | Read, Grep, Glob, Bash (log append only) |
 | Telchar (developer) (`telchar`) | sonnet | Implements tasks, asks ODIN instead of assuming, sets task status, commits | Read, Edit, Write, Grep, Glob, Bash (denylist) |
-| Argus (code reviewer) (`argus`) | opus | Checks tasks against spec/plan/`ARCHITECTURE.md`/`AGENTS.md`, runs tests, lint and build, checks the tests are meaningful, and reviews auth/authz on every task | Read, Grep, Glob, Bash (non-mutating) |
+| Argus (code reviewer) (`argus`) | opus | Checks tasks against spec/plan/`ARCHITECTURE.md`/`AGENTS.md`, runs tests, lint and build, checks the tests are meaningful, and reviews auth/authz on every task (delegates the detail to `talos` when it is also a reviewer) | Read, Grep, Glob, Bash (non-mutating) |
 | Talos (security reviewer) (`talos`) | opus | Auth/authz of every entry point, secrets, least privilege, outdated dependencies, injection and other gaps; requests fixes from TELCHAR or escalates auth decisions | Read, Grep, Glob, Bash (non-mutating) |
 | Heimdall (integration reviewer) (`heimdall`) | opus | Reviews the full PR diff for cross-task regressions, compatibility and integration coverage | Read, Grep, Glob, Bash (non-mutating) |
 
-Agent definitions live in `.claude/agents/`. You can add more reviewers: list them in a task's `Reviewers:` field and a task is not `done` until each one approves. A new reviewer must include the "Authentication and authorization (mandatory on every review)" section (copy it from `argus.md`) and the `auth/authz:` line in its `RESULT`.
+Agent definitions live in `.claude/agents/`. You can add more reviewers: list them in a task's `Reviewers:` field and a task is not `done` until each one approves. A new reviewer must include the "Authentication and authorization (mandatory on every review)" section (copy it from `argus.md`), the `FULL`/`DELTA` modes and the `auth/authz:` line in its `RESULT`.
 
 Every task lists at least `argus`; tasks that create or change an entry point also list `talos`.
 
@@ -149,7 +151,7 @@ curl -fsSL https://github.com/MoisesArevalo/ayni-harness/archive/v0.1.0.tar.gz |
 - [x]  odin - 2026-12-02 22:15
 - [ ]  user - <timestamp>
 ```
-`mimir` does not edit files: it records `APPROVED` in `status.md` and ODIN ticks its box citing that entry. The `user` box is ticked only after your explicit approval.
+`mimir` does not edit files: it records `APPROVED` in `status.md` and ODIN ticks its box citing that entry. In lite mode the box reads `[x]  mimir - skipped (lite) <timestamp>`. The `user` box is ticked only after your explicit approval.
 
 **`tasks.md`**, per task
 ```
@@ -160,11 +162,11 @@ curl -fsSL https://github.com/MoisesArevalo/ayni-harness/archive/v0.1.0.tar.gz |
 - Reviewers: argus, talos
 - Status: todo
 ```
-States: `todo → in-progress → blocked → in-review → changes-requested → done`. TELCHAR sets `in-progress`, `blocked` and `in-review`; ODIN sets `done`. When the integration review requests changes, ODIN reopens a task (`done` → `changes-requested`) and adds `- Reopened: <timestamp> by heimdall: <finding>` below its `Status`.
+States: `todo → in-progress → blocked → in-review → changes-requested → done`. TELCHAR sets `in-progress`, `blocked` and `in-review`; the orchestrator (or ODIN, when a judgment is needed) sets `done`. When the integration review requests changes, ODIN reopens a task (`done` → `changes-requested`) and adds `- Reopened: <timestamp> by heimdall: <finding>` below its `Status`.
 
 **`status.md`**, append-only log: `YYYY-MM-DD HH:MM | agent | T-xx | EVENT | notes`
 
-Events: `SPEC_DRAFTED`, `PLAN_DRAFTED`, `ARCH_REQUESTED` (ODIN or you asked ATHENA; records the `ARCH-NN` id, requester and mode), `ARCH_PROPOSED` (ATHENA returned a proposal, saved as `specs/<name>/arch/ARCH-NN.md`), `ARCH_BLOCKED` (ATHENA lacks context), `ARCH_ACCEPTED`/`ARCH_DISCARDED` (your decision on a proposal you asked for), `CLARIFICATION_REQUESTED`, `SPEC_REVIEWED`, `APPROVED`, `PLAN_RESET`, `ANSWERED`, `TASK_STARTED`, `QUESTION`, `BLOCKED`, `READY_FOR_REVIEW`, `REVIEW_OK`, `CHANGES_REQUESTED`, `VULNS_FOUND`, `ESCALATED` (auth/authz finding without a recorded user decision), `DONE`, `TASK_REOPENED` (ODIN reopened a task after the integration review), `INTEGRATION_CHANGES_REQUESTED` (HEIMDALL requested changes), `READY_FOR_PR` (HEIMDALL approved a specific base and head).
+Events: `SPEC_DRAFTED`, `PLAN_DRAFTED`, `ARCH_REQUESTED` (ODIN or you asked ATHENA; records the `ARCH-NN` id, requester and mode), `ARCH_PROPOSED` (ATHENA returned a proposal, saved as `specs/<name>/arch/ARCH-NN.md`), `ARCH_BLOCKED` (ATHENA lacks context), `ARCH_ACCEPTED`/`ARCH_DISCARDED` (your decision on a proposal you asked for), `CLARIFICATION_REQUESTED`, `SPEC_REVIEWED`, `APPROVED`, `PLAN_RESET`, `ANSWERED`, `TASK_STARTED`, `QUESTION`, `BLOCKED`, `READY_FOR_REVIEW`, `REVIEW_OK`, `CHANGES_REQUESTED`, `VULNS_FOUND`, `ESCALATED` (auth/authz finding without a recorded user decision), `DONE` (logged by the orchestrator, or by ODIN), `LITE_MODE` (`on`/`off`, logged by the orchestrator with your answer), `TASK_REOPENED` (ODIN reopened a task after the integration review), `INTEGRATION_CHANGES_REQUESTED` (HEIMDALL requested changes), `READY_FOR_PR` (HEIMDALL approved a specific base and head).
 
 Agents write it only with:
 ```

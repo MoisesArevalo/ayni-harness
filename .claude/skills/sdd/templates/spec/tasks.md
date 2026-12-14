@@ -21,7 +21,7 @@ Valid `Status` values and who sets them:
 - `blocked`: TELCHAR has a question for ODIN and is waiting for an answer. (telchar)
 - `in-review`: implemented; waiting for all `Reviewers`. (telchar)
 - `changes-requested`: a reviewer asked for corrections, or ODIN reopened the task after the integration review; goes back to `in-progress` when TELCHAR picks them up. (odin / orchestrator)
-- `done`: all assigned `Reviewers` approved (REVIEW_OK in status.md). (odin)
+- `done`: the latest verdict of each assigned reviewer is REVIEW_OK in status.md. (orchestrator, or odin when a judgment is needed)
 
 Flow: `todo → in-progress → blocked → in-review → changes-requested → done`.
 Reopening: if HEIMDALL's integration review requests changes, ODIN can move a `done` task back to `changes-requested` and adds a line below its `Status`, one per reopening, which is never removed:

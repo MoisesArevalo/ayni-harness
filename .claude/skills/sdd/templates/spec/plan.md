@@ -19,6 +19,7 @@
 ## Approvers
 <!-- Executable only with all three boxes ticked. Replace <timestamp> when ticking.
      mimir: its approval is recorded as APPROVED in status.md; ODIN ticks its box citing that entry.
+       In lite mode MIMIR does not run: ODIN writes `[x]  mimir - skipped (lite) <timestamp>`.
      user: only after the user's explicit approval.
      If spec, plan or tasks change afterwards, all boxes are unticked. -->
 - [ ]  mimir - <timestamp>

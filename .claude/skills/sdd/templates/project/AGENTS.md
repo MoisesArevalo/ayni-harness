@@ -21,11 +21,15 @@ spec.md  ->  plan.md + tasks.md  ->  mimir  ->  approvals  ->  telchar  ->  task
   `mimir`, `odin` and `user` ticked. If spec/plan/tasks change afterwards, the approvals are reset.
 - `tasks.md`, per task: `Covers` (requirements), `Acceptance` (verifiable), `Depends on`, `Reviewers`, `Status`.
 - States: `todo -> in-progress -> blocked -> in-review -> changes-requested -> done`.
-  `done` only if **all** assigned `Reviewers` approved (argus and/or talos or others).
+  `done` only if the latest verdict of **each** assigned reviewer is `REVIEW_OK` (argus and/or talos or others).
+  After a fix (a new commit, never an amend), only the reviewers that asked for changes re-review, and only the fix diff.
 - Before opening a PR, HEIMDALL reviews the complete diff against the local base branch (assumed up to date with the remote; it warns about this) after all tasks are `done`. Its approval (`READY_FOR_PR`) applies to that base and head pair. If it requests changes (`INTEGRATION_CHANGES_REQUESTED`), ODIN reopens the affected tasks, even `done` ones, with a `Reopened:` note (`TASK_REOPENED`), and they go through the task reviews again. Maximum 3 integration rounds; then ODIN escalates to the user.
 - Correction loop: maximum 3 cycles per task; then ODIN escalates to the user.
+- Lite mode (`/sdd <name> --lite`, only with the user's yes): at most 2 tasks, no architecture decision. ODIN writes
+  spec, plan and tasks in one run, MIMIR and ATHENA are skipped, and with one task HEIMDALL is skipped too. The user's
+  plan approval, the auth/authz rules and the per-task reviews still apply.
 - TELCHAR never edits spec/plan/docs: it asks ODIN for the change.
-- **Auth/authz is decided only by the user**, never by an agent. Every reviewer checks it on every task. A decision
+- **Auth/authz is decided only by the user**, never by an agent. It is reviewed on every task (by TALOS when it is a reviewer of the task, otherwise by ARGUS). A decision
   counts only if `spec.md#Auth decision` quotes the user verbatim with its date; "local", "prototype", "no auth by
   design" or "non-goal" do not close the point or lower its severity. A finding without a recorded user decision is
   logged as `ESCALATED` and goes to the user; any change to `## Auth decision` resets the approvals.
