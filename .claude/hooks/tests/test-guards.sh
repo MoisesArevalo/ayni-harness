@@ -109,7 +109,33 @@ write_case block leader   "$CLAUDE_PROJECT_DIR/specs/demo/status.md"
 write_case block leader   "$CLAUDE_PROJECT_DIR/specs/../src/app.js"
 write_case block leader   "/etc/passwd"
 write_case allow developer "$CLAUDE_PROJECT_DIR/src/app.js"
-write_case allow developer "$CLAUDE_PROJECT_DIR/specs/demo/tasks.md"
+# tasks.md: TELCHAR may only change "- Status:" lines, to in-progress | blocked | in-review
+TASKS="$CLAUDE_PROJECT_DIR/specs/demo/tasks.md"
+edit_case() { # expect old new [replace_all]
+  local expect="$1" rc
+  jq -n --arg p "$TASKS" --arg o "$2" --arg n "$3" --argjson r "${4:-false}" \
+    '{tool_name:"Edit",tool_input:{file_path:$p,old_string:$o,new_string:$n,replace_all:$r}}' \
+    | "$here/../guard-write.sh" developer >/dev/null 2>&1; rc=$?
+  check "$expect" "$rc" "write/developer tasks.md: ${3//$'\n'/ / }"
+}
+ENTRY=$'### T-01 Add login\n- Covers: REQ-01\n- Acceptance: tests pass\n- Depends on: none\n- Reviewers: argus, talos\n- Status: todo'
+edit_case allow "$ENTRY" "${ENTRY/Status: todo/Status: in-progress}"
+edit_case allow "- Status: in-progress" "- Status: in-review"
+edit_case allow "- Status: in-progress" "- Status: blocked"
+edit_case block "- Status: in-review" "- Status: done"
+edit_case block "- Status: todo" "- Status: in-progress" true
+edit_case block "- Status: todo" "- Status: todo"
+edit_case block "$ENTRY" "${ENTRY/argus, talos/argus}"
+edit_case block "$ENTRY" "$(sed 's/tests pass/anything/; s/Status: todo/Status: in-review/' <<<"$ENTRY")"
+edit_case block "- Status: todo" $'- Status: in-progress\n- Reviewers: argus'
+edit_case block "- Reviewers: argus, talos" "- Reviewers: argus"
+write_case block developer "$TASKS"   # no old/new strings (Write, or a malformed Edit)
+jq -n --arg p "$TASKS" '{tool_name:"MultiEdit",tool_input:{file_path:$p,edits:[{old_string:"- Status: todo",new_string:"- Status: in-progress"}]}}' \
+  | "$here/../guard-write.sh" developer >/dev/null 2>&1; check allow $? "write/developer tasks.md: MultiEdit status only"
+jq -n --arg p "$TASKS" '{tool_name:"MultiEdit",tool_input:{file_path:$p,edits:[{old_string:"- Status: todo",new_string:"- Status: in-progress"},{old_string:"- Covers: REQ-01",new_string:"- Covers: REQ-09"}]}}' \
+  | "$here/../guard-write.sh" developer >/dev/null 2>&1; check block $? "write/developer tasks.md: MultiEdit touching Covers"
+bash_case block developer "sed -i 's/Status: todo/Status: done/' specs/demo/tasks.md"
+bash_case allow developer "grep -n Status specs/demo/tasks.md"
 write_case block developer "$CLAUDE_PROJECT_DIR/specs/demo/plan.md"
 write_case block developer "$CLAUDE_PROJECT_DIR/specs/demo/spec.md"
 write_case block developer "$CLAUDE_PROJECT_DIR/specs/demo/status.md"

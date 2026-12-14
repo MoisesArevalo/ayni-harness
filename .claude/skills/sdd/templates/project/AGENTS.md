@@ -23,12 +23,14 @@ spec.md  ->  plan.md + tasks.md  ->  mimir  ->  approvals  ->  telchar  ->  task
 - States: `todo -> in-progress -> blocked -> in-review -> changes-requested -> done`.
   `done` only if the latest verdict of **each** assigned reviewer is `REVIEW_OK` (argus and/or talos or others).
   After a fix (a new commit, never an amend), only the reviewers that asked for changes re-review, and only the fix diff.
+- The orchestrator keeps the feature on its own branch, never on the PR base (`FLOW_STARTED` in the log). Before any review it
+  runs the commands of section 2.1 once on the task's commit (`VERIFIED` / `VERIFY_FAILED`); reviewers use that result.
 - Before opening a PR, HEIMDALL reviews the complete diff against the local base branch (assumed up to date with the remote; it warns about this) after all tasks are `done`. Its approval (`READY_FOR_PR`) applies to that base and head pair. If it requests changes (`INTEGRATION_CHANGES_REQUESTED`), ODIN reopens the affected tasks, even `done` ones, with a `Reopened:` note (`TASK_REOPENED`), and they go through the task reviews again. Maximum 3 integration rounds; then ODIN escalates to the user.
 - Correction loop: maximum 3 cycles per task; then ODIN escalates to the user.
 - Lite mode (`/sdd <name> --lite`, only with the user's yes): at most 2 tasks, no architecture decision. ODIN writes
   spec, plan and tasks in one run, MIMIR and ATHENA are skipped, and with one task HEIMDALL is skipped too. The user's
   plan approval, the auth/authz rules and the per-task reviews still apply.
-- TELCHAR never edits spec/plan/docs: it asks ODIN for the change.
+- TELCHAR never edits spec/plan/docs: it asks ODIN for the change. In `tasks.md` it can only change a task's `Status` line.
 - **Auth/authz is decided only by the user**, never by an agent. It is reviewed on every task (by TALOS when it is a reviewer of the task, otherwise by ARGUS). A decision
   counts only if `spec.md#Auth decision` quotes the user verbatim with its date; "local", "prototype", "no auth by
   design" or "non-goal" do not close the point or lower its severity. A finding without a recorded user decision is
@@ -42,7 +44,7 @@ spec.md  ->  plan.md + tasks.md  ->  mimir  ->  approvals  ->  telchar  ->  task
 
 What this file is expected to contain. The agents depend on it.
 
-### 2.1 Commands (mandatory: run by TELCHAR and ARGUS)
+### 2.1 Commands (mandatory: run by TELCHAR and by the orchestrator's verification before each review)
 - TODO Install dependencies:
 - TODO Tests (all):
 - TODO Tests for one file/case:

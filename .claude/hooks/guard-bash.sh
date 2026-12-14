@@ -95,8 +95,8 @@ case "$profile" in
     pipes_to_shell && deny "piping downloads to a shell is not allowed."
     redirects_outside && deny "redirecting output outside the project is not allowed."
     installs_deps && deny "installing/updating dependencies requires asking ODIN first (QUESTION -> odin)."
-    if [[ "$cmd" =~ (specs/[^[:space:]]*(spec|plan)\.md|docs/|AGENTS\.md|\.claude/) ]] && mutates; then
-      deny "TELCHAR cannot modify spec.md, plan.md, docs/, AGENTS.md or .claude/. Ask ODIN."
+    if [[ "$cmd" =~ (specs/[^[:space:]]*(spec|plan|tasks)\.md|docs/|AGENTS\.md|\.claude/) ]] && mutates; then
+      deny "TELCHAR cannot modify spec.md, plan.md, tasks.md, docs/, AGENTS.md or .claude/ through Bash. Change a task's Status line with the Edit tool; ask ODIN for anything else."
     fi
     exit 0
     ;;
