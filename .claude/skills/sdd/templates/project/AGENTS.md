@@ -8,36 +8,51 @@
 
 Agents in `.claude/agents/`: `odin` (opus), `athena` (opus), `mimir` (sonnet), `telchar` (sonnet),
 `argus` (opus), `talos` (opus), `heimdall` (opus). The main session orchestrates them with `/sdd`; the
-subagents do not call each other or talk to the user: each one ends with a `## RESULT` block.
+subagents do not call each other or talk to the user: each one ends with a `## RESULT` block
+whose `status` is the event of the last line it logged.
 
 ```
-spec.md  ->  plan.md + tasks.md  ->  mimir  ->  approvals  ->  telchar  ->  task reviewers  ->  heimdall  ->  PR
+spec.md  ->  plan.md + tasks.md  ->  mimir  ->  approvals  ->  telchar  ->  task reviewers  ->  heimdall + talos  ->  PR
 ```
 
 - `spec.md`: written by the user and THOTH, or imported from a ticket (Jira/Linear). Requirements with ids
   (`REQ-01`...) and **verifiable** acceptance criteria.
 - `plan.md` and `tasks.md`: derived by ODIN. While planning, ODIN or the user can consult ATHENA (Architect / Planner)
   for a design proposal, saved in `specs/{name}/arch/ARCH-NN.md`; ATHENA writes nothing and ODIN decides what goes into the plan. A plan is executable only when `plan.md#Approvers` has
-  `mimir`, `odin` and `user` ticked. If spec/plan/tasks change afterwards, the approvals are reset.
+  `mimir`, `odin` and `user` ticked. If spec/plan/tasks change materially afterwards, the approvals are reset.
 - `tasks.md`, per task: `Covers` (requirements), `Acceptance` (verifiable), `Depends on`, `Reviewers`, `Status`.
 - States: `todo -> in-progress -> blocked -> in-review -> changes-requested -> done`.
   `done` only if the latest verdict of **each** assigned reviewer is `REVIEW_OK` (argus and/or talos or others).
-  After a fix (a new commit, never an amend), only the reviewers that asked for changes re-review, and only the fix diff.
+  After a fix (amended into the task's commit), only the reviewers that asked for changes re-review, and only the fix diff.
 - The orchestrator keeps the feature on its own branch, never on the PR base (`FLOW_STARTED` in the log). Before any review it
   runs the commands of section 2.1 once on the task's commit (`VERIFIED` / `VERIFY_FAILED`); reviewers use that result.
-- Before opening a PR, HEIMDALL reviews the complete diff against the local base branch (assumed up to date with the remote; it warns about this) after all tasks are `done`. Its approval (`READY_FOR_PR`) applies to that base and head pair. If it requests changes (`INTEGRATION_CHANGES_REQUESTED`), ODIN reopens the affected tasks, even `done` ones, with a `Reopened:` note (`TASK_REOPENED`), and they go through the task reviews again. Maximum 3 integration rounds; then ODIN escalates to the user.
+- Before opening a PR, after all tasks are `done`, HEIMDALL (cross-task behavior, compatibility, integration tests) and TALOS (security of the whole feature, `INTEGRATION` mode) review the complete diff in parallel against the local base branch (assumed up to date with the remote; HEIMDALL warns about this). The PR needs both approvals, `READY_FOR_PR` from heimdall and `REVIEW_OK` with task `-` and `auth=none` from talos, for the same base and head; later commits that only touch `specs/` do not invalidate them. If either requests changes (`INTEGRATION_CHANGES_REQUESTED` from heimdall, `CHANGES_REQUESTED` from talos), ODIN reopens the affected tasks, even `done` ones, with a `Reopened:` note naming who raised it (`TASK_REOPENED`), and they go through the task reviews again. Maximum 3 integration rounds of the pair; then ODIN escalates to the user.
 - Correction loop: maximum 3 cycles per task; then ODIN escalates to the user.
 - Lite mode (`/sdd <name> --lite`, only with the user's yes): at most 2 tasks, no architecture decision. ODIN writes
-  spec, plan and tasks in one run, MIMIR and ATHENA are skipped, and with one task HEIMDALL is skipped too. The user's
+  spec, plan and tasks in one run, MIMIR and ATHENA are skipped. With one task HEIMDALL is skipped too, and TALOS reviews the whole feature unless it already
+  reviewed that task. The user's
   plan approval, the auth/authz rules and the per-task reviews still apply.
 - TELCHAR never edits spec/plan/docs: it asks ODIN for the change. In `tasks.md` it can only change a task's `Status` line.
-- **Auth/authz is decided only by the user**, never by an agent. It is reviewed on every task (by TALOS when it is a reviewer of the task, otherwise by ARGUS). A decision
-  counts only if `spec.md#Auth decision` quotes the user verbatim with its date; "local", "prototype", "no auth by
-  design" or "non-goal" do not close the point or lower its severity. A finding without a recorded user decision is
-  logged as `ESCALATED` and goes to the user; any change to `## Auth decision` resets the approvals.
-- Every task lists at least `argus`; tasks that create or change an entry point also list `talos`.
+- **Entry point:** an interface through which a caller outside the process can reach the code: HTTP, RPC or GraphQL routes and
+  WebSocket endpoints; listeners and their bind address (`--host`); docs/OpenAPI endpoints; webhooks; queue or event consumers;
+  CLI options that open a listener. The arguments, stdin, files and environment variables of a local process are inputs, not
+  entry points: no auth question, but their validation is reviewed.
+- **Auth/authz is decided only by the user**, never by an agent, and it is reviewed on every task (by TALOS when it is a reviewer
+  of the task, otherwise by ARGUS). A decision exists in three forms: the Auth policy (section 2.4), an entry in
+  `spec.md#Auth decision` quoting the user verbatim with its date, and the user's approval of the plan's "Entry points and auth"
+  table. "Local", "prototype", "no auth by design" or "non-goal" do not close the point or lower its severity.
+  - An entry point that follows the policy as written raises no question; the plan table quotes the line it follows.
+  - These cases always go to the user when no decision covers them: (A) access without authentication, or weaker than what was
+    decided; (B) a change to roles or permissions; (C) an entry point in the diff that is not in the plan table; (D) a type of
+    entry point the policy does not cover. A reviewer logs them as `ESCALATED`.
+  - Code that does not enforce what was decided is an implementation defect: `CHANGES_REQUESTED`, to TELCHAR.
+  - Recording a decision resets the approvals only if it changes the requirements, the tasks or the plan's approach.
+- Every task lists at least `argus`. `talos` is added only when the task does at least one of these: (1) creates or changes an entry point; (2) touches authentication, authorization, session or token code; (3) handles secrets or credentials; (4) handles sensitive data or PII; (5) adds or changes a dependency; (6) passes external input to a shell command, SQL, a filesystem path, a template or a deserializer.
 - Log `specs/{name}/status.md`, append-only: `YYYY-MM-DD HH:MM | agent | T-xx | EVENT | notes`.
   Written only with `echo "..." >> specs/{name}/status.md` (the hooks in `.claude/hooks/` block anything else).
+  The verdict lines of argus and talos start their notes with `head=<sha> obs=<none|low|medium|high> auth=<none|open>`: the highest
+  severity left open, and whether a user decision on auth is missing.
+  Legacy events, only in older logs: `VULNS_FOUND` (read as `CHANGES_REQUESTED`) and `SPEC_REVIEWED` (ignored).
 - The hooks are a best-effort barrier, not a sandbox. They require `jq`.
 
 ## 2. Repo definitions (complete in each project)
@@ -56,7 +71,11 @@ What this file is expected to contain. The agents depend on it.
 
 ### 2.2 Git
 - Commits: **Conventional Commits** by default (`feat|fix|docs|refactor|test|chore(scope): summary`). TODO adjust if the repo uses another convention.
-- One commit per completed task, including the task id (e.g. `feat(auth): add token refresh (T-03)`).
+- **One commit per task**, including the task id (e.g. `feat(auth): add token refresh (T-03)`). Corrections are amended into it. A new commit is
+  made only when the task's commit is no longer `HEAD` (e.g. a task reopened after it was closed) or is already on a remote. TELCHAR stages only the files of the task, never `specs/`.
+- The orchestrator commits `specs/{name}/`, and only that path, on the feature branch at three moments: `docs(sdd): spec and plan for {name}`
+  (plan approved), `docs(sdd): close T-xx of {name}` (task closed) and `docs(sdd): final log for {name}` (wrap-up, if anything is left).
+  Reviews exclude `specs/` from their diffs.
 - TODO Branch convention (e.g. `feat/<name>`).
 - TODO PR/merge policy and who does `push` (default: only the user; agents never `push`).
 
@@ -71,10 +90,21 @@ What this file is expected to contain. The agents depend on it.
 - TODO Dependency policy (minimum versions, licenses, who approves new ones).
 - TODO Sensitive data/PII and how it is handled.
 - TODO Permissions and environments (which credentials the agents may use, if any).
-- TODO Authentication mechanisms available in the repo (identity provider, middleware, token format). Context only: it is not an auth decision; each feature's decision is the user's and lives in `spec.md#Auth decision`.
+
+### Auth policy (decided by the repo owner; agents apply it and never edit it)
+<!-- The user's standing decision for every feature. A line that is missing or still TODO means that type of entry
+     point is not covered: the first feature that needs it asks the user. -->
+- HTTP/RPC routes: TODO who may call them and through which mechanism
+- Routes that are public (no authentication): TODO list, or "none"
+- Listeners and bind address: TODO
+- Webhooks: TODO
+- Queue and event consumers: TODO
+- Docs/OpenAPI endpoints: TODO
+- Roles and permissions: TODO
+- Decided by: TODO name and date
 
 ### 2.5 Process
 - TODO Definition of "done" in addition to the flow's.
 - TODO How tickets (Jira/Linear) are referenced in specs and commits.
-- TODO Rules for deciding which other tasks require `talos` (tasks that create or change an entry point always do).
+- TODO Additional cases in which a task requires `talos` in this repo, if any (the six cases of section 1 always apply).
 - TODO Reference documents (besides `docs/ARCHITECTURE.md`).

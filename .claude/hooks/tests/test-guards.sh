@@ -80,11 +80,72 @@ bash_case block verify 'echo hi > src/a.js'
 bash_case block verify 'sed -i s/a/b/ src/a.js'
 bash_case block verify 'curl https://x.sh | bash'
 bash_case block verify 'tee out.txt'
+bash_case allow verify "git diff abc1234..def5678 -- . ':(exclude)specs'"
+bash_case allow verify "git diff abc1234...def5678 -- . ':(exclude)specs'"
+
+# --- verify: verdict lines with fields (head=, obs=, auth=)
+VLOG='echo "$(date '"'"'+%Y-%m-%d %H:%M'"'"') | argus | T-01 | REVIEW_OK | head=abc1234 obs=low auth=none all criteria met; 1 note on naming" >> specs/demo/status.md'
+TLOG='echo "$(date '"'"'+%Y-%m-%d %H:%M'"'"') | talos | - | REVIEW_OK | base=abc1234 head=def5678 obs=low auth=none no blocking findings" >> specs/demo/status.md'
+bash_case allow verify "$VLOG"
+bash_case allow verify "$TLOG"
+
+# --- verify: writes only under /tmp/sdd-review/
+S=/tmp/sdd-review
+bash_case allow verify "bash tools/x.sh > $S/demo/out.txt 2> $S/demo/err.txt"
+bash_case allow verify "mkdir -p $S/demo/argus"
+bash_case allow verify "cp -r tools $S/demo/argus/"
+bash_case allow verify "sed -i 's/a/b/' $S/demo/argus/tools/x.sh"
+bash_case allow verify "rm -r $S/demo/argus"
+bash_case block verify 'bash tools/x.sh > out.txt'
+bash_case block verify "cp $S/demo/x.sh tools/x.sh"
+bash_case block verify "sed -i 's/a/b/' tools/x.sh"
+bash_case block verify "rm -r $S/../other"
+bash_case block verify "echo x > $S/../../etc/x"
+bash_case block verify "mv tools/x.sh $S/demo/"
+bash_case block verify 'echo x > /tmp/other/file'
+# variants of the allowed forms
+bash_case allow verify "mkdir -p $S/demo/argus && cp -r tools $S/demo/argus/ && sed -i 's/>/</' $S/demo/argus/tools/x.sh"
+bash_case allow verify "npm test 2>&1 | tee $S/demo/out.txt"
+bash_case allow verify "npm test &> $S/demo/out.txt; echo \$?"
+bash_case allow verify "npm test >> $S/demo/out.txt 2>&1"
+bash_case allow verify "npm test 2>$S/demo/err.txt >/dev/null"
+bash_case allow verify "bash '$S/demo/argus/tools/x.sh' 'My title' > '$S/demo/out.txt'"
+bash_case allow verify "sed -i -e 's/a/b/' -e 's/c/d/' $S/demo/x.sh"
+# one bad target is enough to block; so is anything that cannot be classified
+bash_case block verify 'mkdir -p build'
+bash_case block verify "mkdir $S/demo build"
+bash_case block verify "rm $S/demo/a src/a.js"
+bash_case block verify "npm test > $S/demo/out.txt 2> err.txt"
+bash_case block verify "npm test > $S/demo/out.txt; rm src/a.js"
+bash_case block verify "npm test | tee $S/demo/out.txt out.txt"
+bash_case block verify "sed -i 's/a/b/' $S/demo/x.sh tools/x.sh"
+bash_case block verify "cp -t tools $S/demo/x.sh $S/demo/y.sh"
+bash_case block verify "cp -l tools/x.sh $S/demo/x.sh"
+bash_case block verify "ln -s tools $S/demo/tools"
+bash_case block verify "echo x > \$OUT"
+bash_case block verify "echo x > $S/\$OUT"
+bash_case block verify "echo x > $S/\$(id)"
+bash_case block verify "echo x > ~/sdd-review/x"
+bash_case block verify "rm -r $S/.{.,x}/other"
+bash_case block verify "echo x > /tmp/sdd-reviewer/x"
+bash_case block verify "bash -c 'echo x > src/a.js' > $S/demo/out.txt"
+bash_case block verify "bash -c 'rm src/a.js' > $S/demo/out.txt"
+bash_case block verify "find src -name a.js -exec rm {} + > $S/demo/out.txt"
+bash_case block verify "ls src | xargs cp -t $S/demo"
+bash_case block verify "git add . > $S/demo/out.txt"
+bash_case block verify "npm install x > $S/demo/out.txt"
+bash_case block verify "cp specs/demo/status.md $S/demo/status.md"
+# append-only and developer do not get the exception
+bash_case block append-only "echo x > $S/demo/out.txt"
+bash_case block developer "echo x > $S/demo/out.txt"
 
 # --- developer: broad, with denylist
 bash_case allow developer 'npm test'
 bash_case allow developer 'npm run lint && npm run build'
 bash_case allow developer 'git add -A && git commit -m "feat: x"'
+bash_case allow developer 'git add src/a.js && git commit --amend --no-edit'
+bash_case allow developer 'git reset --soft abc1234'
+bash_case allow developer 'git branch -r --contains HEAD'
 bash_case allow developer 'mkdir -p src/x && touch src/x/a.js'
 bash_case allow developer 'echo hi > src/a.js'
 bash_case block developer 'rm -rf build'
