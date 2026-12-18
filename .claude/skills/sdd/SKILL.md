@@ -149,7 +149,7 @@ If a material change resets the approvals later, repeat Phases 3 and 4; the chan
    - Meanwhile, do not close the task or move to the next one, and do not treat "low" as closed.
 
 ### Phase 6 — Integration review before the PR
-Two reviewers look at the complete feature diff in parallel: HEIMDALL (cross-task behavior, compatibility, integration tests) and TALOS in `INTEGRATION` mode (security, with the detailed auth/authz review). The feature is ready for a PR only when both approve the same diff. Keep HEIMDALL out of task-level `Reviewers:` lists.
+Two reviewers look at the complete feature diff in parallel: HEIMDALL (cross-task behavior, compatibility, integration tests, plus a `/code-review` run on the diff) and TALOS in `INTEGRATION` mode (security, with the detailed auth/authz review). The feature is ready for a PR only when both approve the same diff. Keep HEIMDALL out of task-level `Reviewers:` lists.
 
 **Lite mode with a single task:** HEIMDALL is skipped, because the task's reviewers already reviewed the whole feature diff. TALOS still runs this phase alone, unless it already reviewed that task as one of its `Reviewers:`; in that case skip the phase. If the findings add a second task, HEIMDALL runs too. Say in the summary what was skipped and why.
 

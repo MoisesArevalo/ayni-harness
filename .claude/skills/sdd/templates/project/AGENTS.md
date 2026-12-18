@@ -6,8 +6,8 @@
 
 ## 1. SDD flow (fixed part of the harness)
 
-Agents in `.claude/agents/`: `odin` (opus), `athena` (opus), `mimir` (sonnet), `telchar` (sonnet),
-`argus` (opus), `talos` (opus), `heimdall` (opus). The main session orchestrates them with `/sdd`; the
+Agents in `.claude/agents/`: `odin` (opus, high effort), `athena` (opus), `mimir` (sonnet), `telchar` (sonnet),
+`argus` (opus), `talos` (opus), `heimdall` (opus, high effort). The main session orchestrates them with `/sdd`; the
 subagents do not call each other or talk to the user: each one ends with a `## RESULT` block
 whose `status` is the event of the last line it logged.
 
