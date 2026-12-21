@@ -74,7 +74,7 @@ A `Needs a decision` entry without the user's quote and date, or the template co
   ```
   ### T-01 Short title
   - Covers: REQ-01, REQ-02
-  - Acceptance: verifiable criteria (commands/tests/observable behavior)
+  - Acceptance: verifiable criteria (commands/tests/observable behavior), including the public interfaces through which TELCHAR will test behavior changes using TDD.
   - Depends on: T-00 | none
   - Reviewers: argus
   - Status: todo

@@ -8,7 +8,7 @@
 
 ### T-01 <short title>
 - Covers: REQ-01
-- Acceptance: <verifiable criteria: tests, commands or observable behavior>
+- Acceptance: <verifiable criteria: tests, commands or observable behavior, including public interfaces to test for behavior changes>
 - Depends on: none
 - Reviewers: argus
 - Status: todo

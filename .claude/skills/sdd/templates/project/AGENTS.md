@@ -82,7 +82,7 @@ What this file is expected to contain. The agents depend on it.
 ### 2.3 Code and quality
 - TODO Language(s), version and package manager.
 - TODO Style and folder structure.
-- TODO Test strategy (unit/integration, minimum coverage, TDD yes/no, where they live).
+- TODO Test strategy (unit/integration, minimum coverage, where tests live). TELCHAR always uses TDD for behavior changes.
 - TODO Error handling and logging.
 
 ### 2.4 Security
